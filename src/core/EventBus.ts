@@ -29,6 +29,7 @@ export interface Events {
   'lobby:equal': { on: boolean };
   'lobby:start': undefined;
   'lobby:leave': undefined;
+  'lobby:armory': undefined;
   'ui:restart': undefined;
   'ui:rebuild': undefined;
   'arena:place': undefined;

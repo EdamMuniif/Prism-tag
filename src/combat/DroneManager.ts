@@ -132,7 +132,14 @@ export class DroneManager {
   }
 
   get aliveCount(): number {
-    return this.drones.filter((d) => !d.dead).length;
+    let n = 0;
+    for (const d of this.drones) if (!d.dead) n++;
+    return n;
+  }
+
+  /** allocation-free iteration for the per-frame compass */
+  forEachThreat(fn: (pos: THREE.Vector3, charging: boolean) => void): void {
+    for (const d of this.drones) if (!d.dead) fn(d.pos, d.state === 'charge');
   }
 
   get threats(): Threat[] {

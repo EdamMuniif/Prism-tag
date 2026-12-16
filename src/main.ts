@@ -17,6 +17,9 @@ import { RoomClient, normalizeCode, TARGET_TAGS } from './net/RoomClient';
 import { RemoteAvatars } from './net/SyncInterpolator';
 import type { MatchMode } from './net/Transport';
 import { LobbyOverlay } from './ui/LobbyOverlay';
+import { Progression, colorwayHex, DEFAULT_EQUIPPED } from './core/Progression';
+import { HoloBanner } from './ui/HoloBanner';
+import { ArmoryOverlay } from './ui/ArmoryOverlay';
 import { WeaponController } from './weapons/WeaponController';
 import { BlasterViewmodel } from './weapons/BlasterViewmodel';
 import { WEAPONS } from './weapons/WeaponCatalog';
@@ -60,6 +63,35 @@ const avatars = new RemoteAvatars(origin.arenaRoot, tracer, (id, dmg, shred) => 
 const pickups = new PickupSystem(origin.arenaRoot);
 const gadget = new GadgetSystem(origin.arenaRoot, tracer.obstacles);
 
+// ---------- progression, cosmetics, post-match summary (all local, saved on this device) ----------
+const progression = new Progression();
+const holo = new HoloBanner(overlayEl);
+const armory = new ArmoryOverlay(overlayEl, progression);
+const stats = { fired: 0, hit: 0, tags: 0, bank: 0 };
+let lastBankHitAt = -1e9;
+
+function applyCosmetics(): void {
+  const eq = progression.profile.equipped;
+  // Cyber Cyan is the default: keep each blaster's own colour; any other colorway recolours my blaster core + bolts
+  const tint = eq.colorway === 'cyber-cyan' ? null : parseInt(colorwayHex(eq.colorway).slice(1), 16);
+  viewmodel.colorway = tint;
+  tracer.colorway = tint;
+  room.setCosmetics({ colorway: eq.colorway, crest: eq.crest, dissolve: eq.dissolve });
+}
+
+/** Record the finished run and show the summary on top of the game-over panel. */
+function finishMatch(won: boolean, wave: number): void {
+  const summary = progression.recordMatch({
+    won,
+    tags: stats.tags,
+    bankShotTags: stats.bank,
+    shotsFired: stats.fired,
+    shotsHit: stats.hit,
+    wave,
+  });
+  armory.showSummary(summary);
+}
+
 // ---------- loadout (saved on this device) ----------
 type GadgetKind = 'cryo' | 'orb';
 const LOADOUT_KEY = 'prism.loadout';
@@ -75,6 +107,7 @@ let gadgetReady = true;
 let streak = 0;
 let wasRegen = false;
 let lastMyScore = 0;
+let scoreCache = '';
 let boostT = 0;
 const GADGET_LABEL: Record<GadgetKind, string> = { cryo: 'CRYO PULSE', orb: 'FLASH-ORB' };
 const BASE_FOV = xr.camera.fov;
@@ -89,11 +122,17 @@ const RESPAWN_S = 4;
 
 tracer.onRicochet = () => audio.ricochet();
 tracer.onImpact = () => audio.impact();
-tracer.onTargetHit = () => audio.hitConfirm();
+tracer.onTargetHit = () => {
+  audio.hitConfirm();
+  stats.hit++;
+  if (tracer.lastHitBounces > 0) lastBankHitAt = performance.now();
+};
 drones.onDroneShot = () => audio.droneShot();
 drones.onDroneCharge = () => audio.droneCharge();
 drones.onDroneKilled = () => {
   audio.droneDie();
+  stats.tags++;
+  if (tracer.lastHitBounces > 0) stats.bank++;
   viewmodel.setStreak(++streak);
 };
 drones.onPlayerHit = (n) => game.damage(n);
@@ -140,6 +179,9 @@ function beginPlay(): void {
   gadgetReady = true;
   streak = 0;
   lastMyScore = 0;
+  stats.fired = stats.hit = stats.tags = stats.bank = 0;
+  scoreCache = multi ? scoreText() : '';
+  holo.hide();
   viewmodel.setStreak(0);
   hud.setGadget(GADGET_LABEL[loadoutCfg.gadget], true);
   pickups.build(tracer.obstacles);
@@ -183,6 +225,8 @@ function scoreText(): string {
 
 function leaveToLobby(): void {
   window.clearTimeout(respawnTimer);
+  holo.hide();
+  hud.setPaused(false);
   room.leave();
   avatars.clear();
   stopRun(true);
@@ -226,9 +270,15 @@ room.ev.onHit = (from, dmg, shred) => {
   game.damage(dmg, shred);
 };
 room.ev.onScore = () => {
-  hud.setScoreLine(scoreText());
+  scoreCache = scoreText();
+  hud.setScoreLine(scoreCache);
   const mine = room.scores[room.myId] ?? 0;
-  if (mine > lastMyScore) viewmodel.setStreak((streak += mine - lastMyScore));
+  if (mine > lastMyScore) {
+    const gained = mine - lastMyScore;
+    viewmodel.setStreak((streak += gained));
+    stats.tags += gained;
+    if (performance.now() - lastBankHitAt < 1500) stats.bank++;
+  }
   lastMyScore = mine;
 };
 room.ev.onEnd = (winner) => {
@@ -237,6 +287,10 @@ room.ev.onEnd = (winner) => {
   game.set('GAMEOVER');
   hud.showMatchOver(winner, scoreText().replace(/\s+/g, ' '));
   audio.gameOver();
+  holo.hide();
+  const me = room.me;
+  const won = room.mode === 'squad' ? !!me && (me.team === 0 ? 'ALPHA' : 'BRAVO') === winner : room.playerName(room.myId) === winner;
+  finishMatch(won, 0);
 };
 room.ev.onPeerLeft = (id) => {
   hud.toast(`${room.playerName(id)} LEFT`);
@@ -319,12 +373,28 @@ bus.on('lobby:loadout', (l) => {
   }
 });
 
+bus.on('lobby:armory', () => {
+  lobby.hide();
+  armory.show();
+});
+armory.onClose = () => {
+  applyCosmetics();
+  if (game.state === 'LOBBY') {
+    lobby.show();
+    renderLobby();
+  }
+};
+applyCosmetics();
+
 bus.on('lobby:mode', ({ mode }) => {
   if (room.role === 'host') room.setMode(mode);
   else if (!room.role) lobbyMode = mode;
   renderLobby();
 });
+let lobbyBusy = false;
 bus.on('lobby:host', async () => {
+  if (lobbyBusy) return;
+  lobbyBusy = true;
   lobbyStatus = 'OPENING ROOM...';
   renderLobby();
   try {
@@ -334,15 +404,18 @@ bus.on('lobby:host', async () => {
   } catch (e) {
     lobbyStatus = (e as Error).message || 'COULD NOT HOST';
   }
+  lobbyBusy = false;
   renderLobby();
 });
 bus.on('lobby:join', async ({ code }) => {
+  if (lobbyBusy) return;
   const c = normalizeCode(code);
   if (c.length !== 4) {
     lobbyStatus = 'ENTER THE 4-CHARACTER CODE';
     renderLobby();
     return;
   }
+  lobbyBusy = true;
   lobbyStatus = `JOINING ${c}...`;
   renderLobby();
   try {
@@ -350,9 +423,12 @@ bus.on('lobby:join', async ({ code }) => {
     lobbyMode = room.mode;
     lobbyStatus = 'JOINED. WAITING FOR THE HOST TO START.';
   } catch (e) {
-    room.leave();
-    lobbyStatus = (e as Error).message || 'COULD NOT JOIN';
+    if ((e as Error).message !== 'CANCELLED') {
+      room.leave();
+      lobbyStatus = (e as Error).message || 'COULD NOT JOIN';
+    }
   }
+  lobbyBusy = false;
   renderLobby();
 });
 bus.on('lobby:team', () => room.switchTeam());
@@ -381,10 +457,13 @@ bus.on('lobby:start', () => {
 bus.on('state', ({ to }) => {
   hud.setState(to);
   origin.showPreview(to === 'CALIBRATING');
-  if (to !== 'PLAYING') weapons.setTrigger(false);
+  if (to !== 'PLAYING') weapons.cancelTrigger();
 });
 
-bus.on('input:fire', ({ down }) => weapons.setTrigger(down && game.isCombatActive));
+bus.on('input:fire', ({ down }) => {
+  if (game.isCombatActive) weapons.setTrigger(down);
+  else weapons.cancelTrigger(); // never let a release outside combat fire a charged shot
+});
 bus.on('input:aim', ({ down }) => viewmodel.setAim(down && game.isCombatActive));
 bus.on('input:swap', () => {
   if (!game.isCombatActive) return;
@@ -417,6 +496,7 @@ bus.on('shot', ({ weaponId, charge }) => {
   cam.getWorldDirection(tmpDir);
   tmpTarget.copy(tmpCam).addScaledVector(tmpDir, 30);
   tmpDir.copy(tmpTarget).sub(tmpMuzzle).normalize(); // converge on the crosshair
+  stats.fired++;
   const f = tracer.fire(spec, tmpMuzzle, tmpDir, charge);
   if (multi && f) room.sendShot(weaponId, [f.origin.x, f.origin.y, f.origin.z], [f.dir.x, f.dir.y, f.dir.z]);
   viewmodel.kick(1);
@@ -494,13 +574,15 @@ bus.on('damage', () => {
     streak = 0;
     viewmodel.setStreak(0);
     room.sendTagged(lastHitBy);
-    hud.banner(`TAGGED BY ${room.playerName(lastHitBy)}`);
+    const cos = room.players.find((p) => p.id === lastHitBy)?.cos ?? DEFAULT_EQUIPPED;
+    holo.show({ by: room.playerName(lastHitBy), crest: cos.crest, dissolve: cos.dissolve, colorway: cos.colorway, seconds: RESPAWN_S });
     audio.gameOver();
     respawnTimer = window.setTimeout(() => {
       if (game.state !== 'TAGGED') return;
       game.resetPlayer();
       weapons.reset();
       game.set('PLAYING');
+      holo.hide();
       hud.banner('BACK IN');
     }, RESPAWN_S * 1000);
   } else if (game.hp <= 0 && game.state === 'PLAYING') {
@@ -509,11 +591,16 @@ bus.on('damage', () => {
     viewmodel.setStreak(0);
     game.set('GAMEOVER');
     hud.showGameOver(r.wave, r.best);
+    finishMatch(r.wave >= 5, r.wave); // solo "win" = reach wave 5
     audio.gameOver();
     bus.emit('gameover', r);
   }
 });
 bus.on('ui:reset', () => {
+  if (multi && room.live) {
+    hud.toast('CANNOT RECALIBRATE MID-MATCH');
+    return;
+  }
   stopRun(true);
   origin.unlock();
   game.set('CALIBRATING');
@@ -528,13 +615,23 @@ bus.on('ui:flick', ({ on }) => (flick.enabled = on));
 bus.on('ui:pause', ({ paused }) => {
   game.paused = paused;
   if (paused) {
-    weapons.setTrigger(false);
+    weapons.cancelTrigger();
     viewmodel.setAim(false);
   }
 });
 
 // ---------- start flow ----------
+let starting = false;
 async function begin(choice: StartChoice): Promise<void> {
+  if (starting) return; // a second tap while the camera prompt is open would bind everything twice
+  starting = true;
+  try {
+    await beginInner(choice);
+  } finally {
+    starting = false;
+  }
+}
+async function beginInner(choice: StartChoice): Promise<void> {
   audio.unlock();
   void flick.enable(); // iOS needs this inside the tap handler
   hud.setStartError('');
@@ -656,38 +753,48 @@ xr.run((dt) => {
   hud.setWaveInfo(
     game.state === 'PLAYING' && !multi ? `WAVE ${drones.wave} · ${drones.aliveCount} DRONES · BEST ${drones.best}` : '',
   );
-  hud.setScoreLine(scoreText());
+  hud.setScoreLine(multi ? scoreCache : '');
   hud.update(game.hp, game.maxHp, weapons.heat, weapons.overheated, viewmodel.adsAmount, game.shield, game.maxShield, weapons.charge);
 });
 
-/** Visor arc: chevrons for drones that are outside the camera's horizontal field of view. */
+/** Visor arc: chevrons for threats outside the camera's horizontal field of view. Allocation-free per frame. */
+const compassItems: { rel: number; urgency: number }[] = Array.from({ length: 12 }, () => ({ rel: 0, urgency: 0 }));
+let compassN = 0;
+let compassHalfFov = 1;
+let compassYawF = 0;
+function addThreat(pos: THREE.Vector3, charging: boolean): void {
+  if (compassN >= compassItems.length) return;
+  origin.toWorld(pos, tmpW);
+  const dx = tmpW.x - tmpCam.x;
+  const dz = tmpW.z - tmpCam.z;
+  let rel = -(Math.atan2(-dx, -dz) - compassYawF); // positive = to the right
+  rel = Math.atan2(Math.sin(rel), Math.cos(rel));
+  if (Math.abs(rel) < compassHalfFov * 0.95) return; // on screen already
+  const it = compassItems[compassN++];
+  it.rel = rel;
+  it.urgency = charging ? 1 : Math.min(0.8, Math.max(0.1, 1 - Math.hypot(dx, dz) / 12));
+}
+let compassWasEmpty = false;
 function updateCompass(): void {
   if (game.state !== 'PLAYING') {
-    hud.updateCompass([]);
+    if (!compassWasEmpty) hud.updateCompass(compassItems, 0);
+    compassWasEmpty = true;
     return;
   }
+  compassWasEmpty = false;
   const cam = xr.camera;
   cam.getWorldPosition(tmpCam);
   cam.getWorldDirection(tmpDir);
-  const yawF = Math.atan2(-tmpDir.x, -tmpDir.z);
-  const halfFov = Math.atan(1 / Math.max(0.1, cam.projectionMatrix.elements[0]));
-  const items: { rel: number; urgency: number }[] = [];
-  const threats = [...drones.threats, ...avatars.enemyPositions().map((pos) => ({ pos, charging: false }))];
-  for (const t of threats) {
-    origin.toWorld(t.pos, tmpW);
-    const dx = tmpW.x - tmpCam.x;
-    const dz = tmpW.z - tmpCam.z;
-    let rel = -(Math.atan2(-dx, -dz) - yawF); // positive = to the right
-    rel = Math.atan2(Math.sin(rel), Math.cos(rel));
-    if (Math.abs(rel) < halfFov * 0.95) continue; // on screen already
-    const dist = Math.hypot(dx, dz);
-    items.push({ rel, urgency: t.charging ? 1 : Math.min(0.8, Math.max(0.1, 1 - dist / 12)) });
-  }
-  hud.updateCompass(items);
+  compassYawF = Math.atan2(-tmpDir.x, -tmpDir.z);
+  compassHalfFov = Math.atan(1 / Math.max(0.1, cam.projectionMatrix.elements[0]));
+  compassN = 0;
+  drones.forEachThreat(addThreat);
+  avatars.forEachEnemy((p) => addThreat(p, false));
+  hud.updateCompass(compassItems, compassN);
 }
 
 void showStart();
 
 if (import.meta.env.DEV) {
-  (window as unknown as Record<string, unknown>).__prism = { pickups, gadget, game, weapons, tracer, origin, viewmodel, xr, bus, arena, drones, pose, hud, room, avatars, lobby, get fallback() { return fallback; } };
+  (window as unknown as Record<string, unknown>).__prism = { progression, armory, holo, stats, pickups, gadget, game, weapons, tracer, origin, viewmodel, xr, bus, arena, drones, pose, hud, room, avatars, lobby, get fallback() { return fallback; } };
 }

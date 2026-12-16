@@ -22,6 +22,7 @@ export class DesktopFallback {
   private simBg = document.getElementById('sim-bg') as HTMLElement;
   private stream: MediaStream | null = null;
   private active = false;
+  private lockDenied = false;
   private gyro = { alpha: 0, beta: 0, gamma: 0, has: false };
   private gyroYawOffset = 0;
   private qTmp = new THREE.Quaternion();
@@ -102,9 +103,9 @@ export class DesktopFallback {
       if (!this.active || onUi(e.target)) return;
       if (!document.pointerLockElement && this.gate()) {
         Promise.resolve(document.body.requestPointerLock?.()).catch(() => {
-          /* not granted (embedded pane, iframe, or user denied): buttons still work */
+          this.lockDenied = true; // not granted (embedded pane / user denied): clicks must still act
         });
-        if (!this.actOnFirstClick()) return; // first click only captures the mouse during setup
+        if (!this.actOnFirstClick() && !this.lockDenied) return; // first click only captures the mouse during setup
       }
       if (e.button === 0) this.bus.emit('input:fire', { down: true });
       if (e.button === 2) this.bus.emit('input:aim', { down: true });
@@ -114,6 +115,9 @@ export class DesktopFallback {
       if (e.button === 2) this.bus.emit('input:aim', { down: false });
     });
     document.addEventListener('contextmenu', (e) => e.preventDefault());
+    // never keep walking after Alt-Tab / leaving pointer lock with a key held
+    window.addEventListener('blur', () => this.keys.clear());
+    document.addEventListener('pointerlockchange', () => this.keys.clear());
     document.addEventListener('mousemove', (e) => {
       if (!this.active || !document.pointerLockElement) return;
       this.yaw -= e.movementX * 0.0022;

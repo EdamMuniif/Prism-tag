@@ -180,6 +180,10 @@ export class RemoteAvatars {
     }
   }
 
+  forEachEnemy(fn: (pos: THREE.Vector3) => void): void {
+    for (const a of this.avatars.values()) if (a.visible && a.enemy) fn(a.group.position);
+  }
+
   /** Positions of visible enemies (Arena Local) for the arc compass. */
   enemyPositions(): THREE.Vector3[] {
     const out: THREE.Vector3[] = [];

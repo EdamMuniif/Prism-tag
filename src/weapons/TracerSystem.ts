@@ -79,6 +79,8 @@ export interface HitTarget {
   onHit: (damage: number, point: THREE.Vector3, shred: boolean) => void;
 }
 
+const EMPTY_TARGETS: readonly HitTarget[] = [];
+
 interface Bolt {
   mesh: THREE.Mesh;
   active: boolean;
@@ -102,6 +104,10 @@ interface Bolt {
 export class TracerSystem {
   readonly obstacles: Obstacle[] = [];
   readonly targets: HitTarget[] = [];
+  /** bounces of the bolt that last hit a target (bank-shot tags) */
+  lastHitBounces = 0;
+  /** equipped Prism Colorway for MY bolts (null = native weapon colours) */
+  colorway: number | null = null;
   /** EQUAL STATS: every bolt deals `spec.equalDamage` regardless of weapon / charge. */
   equalStats = false;
   private bolts: Bolt[] = [];
@@ -147,17 +153,18 @@ export class TracerSystem {
     arenaRoot.add(this.sparks.points);
   }
 
-  private matFor(spec: WeaponSpec): THREE.MeshBasicMaterial {
-    let m = this.mats.get(spec.id);
+  private matFor(spec: WeaponSpec, tint: number | null = null): THREE.MeshBasicMaterial {
+    const key = tint === null ? spec.id : spec.id + '#' + tint;
+    let m = this.mats.get(key);
     if (!m) {
       m = new THREE.MeshBasicMaterial({
-        color: new THREE.Color(spec.color).lerp(new THREE.Color(0xffffff), 0.45),
+        color: new THREE.Color(tint ?? spec.color).lerp(new THREE.Color(0xffffff), 0.45),
         transparent: true,
         opacity: 0.95,
         blending: THREE.AdditiveBlending,
         depthWrite: false,
       });
-      this.mats.set(spec.id, m);
+      this.mats.set(key, m);
     }
     return m;
   }
@@ -188,7 +195,7 @@ export class TracerSystem {
     b.chain = spec.chain;
     b.chainRadius = spec.chainRadius;
     b.shred = spec.shred;
-    b.mesh.material = this.matFor(spec);
+    b.mesh.material = this.matFor(spec, remote ? null : this.colorway);
     b.mesh.scale.set(spec.boltRadius, spec.boltRadius, spec.boltLength);
     b.mesh.position.copy(origin);
     b.mesh.quaternion.setFromUnitVectors(this.zAxis, b.dir);
@@ -215,7 +222,7 @@ export class TracerSystem {
       // 2) nearest target; it only counts if it is nearer than cover
       let tgtT = Infinity;
       let tgt: HitTarget | null = null;
-      for (const t of b.remote ? [] : this.targets) {
+      for (const t of b.remote ? EMPTY_TARGETS : this.targets) {
         if (!t.alive()) continue;
         const d = raySphere(p0, b.dir, Math.min(step, wallT), t.center, t.radius);
         if (d >= 0 && d < tgtT) {
@@ -227,6 +234,7 @@ export class TracerSystem {
         const hp = this.tmpC.copy(p0).addScaledVector(b.dir, tgtT);
         this.burst(hp, null, color, 10);
         this.kill(b);
+        this.lastHitBounces = b.bounces;
         tgt.onHit(b.damage, hp, b.shred);
         this.onTargetHit?.();
         if (b.chain > 0) this.chainFrom(tgt, b, color);
@@ -283,6 +291,9 @@ export class TracerSystem {
         if (used.has(t.owner) || !t.alive()) continue;
         const d = t.center.distanceTo(from);
         if (d < bestD) {
+          // the arc cannot jump through Hard-Light cover
+          const dir = this.tmpB.copy(t.center).sub(from).divideScalar(Math.max(d, 1e-4));
+          if (raycastObstacles(this.obstacles, from, dir, d)) continue;
           bestD = d;
           best = t;
         }

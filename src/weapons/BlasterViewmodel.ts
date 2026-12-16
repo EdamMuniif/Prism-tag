@@ -42,6 +42,8 @@ export class BlasterViewmodel {
   private streakCtx = this.streakCanvas.getContext('2d');
   private streakTex = new THREE.CanvasTexture(this.streakCanvas);
   private streakShown = -1;
+  /** equipped Prism Colorway (null = each blaster's native colour) */
+  colorway: number | null = null;
   private tmpCol = new THREE.Color();
   private hip = new THREE.Vector3();
   private adsPos = new THREE.Vector3();
@@ -329,7 +331,7 @@ export class BlasterViewmodel {
       else mat.color.setHex(0x223044);
     });
     // core color shifts weapon colour -> hot as heat rises
-    m.core.color.setHex(spec.color).lerp(this.tmpCol.setHex(COLORS.hot), Math.min(1, h * 1.1));
+    m.core.color.setHex(this.colorway ?? spec.color).lerp(this.tmpCol.setHex(COLORS.hot), Math.min(1, h * 1.1));
     m.ventGlow.opacity = Math.min(0.9, h * 0.9 + ventOpen * 0.3);
     if (m.rings) {
       const spin = 2 + h * 8 + charge * 22;
@@ -363,7 +365,7 @@ export class BlasterViewmodel {
     // muzzle flash
     this.flashT = Math.max(0, this.flashT - dt * 18);
     this.flashMat.opacity = this.flashT;
-    this.flashMat.color.setHex(spec.color).lerp(this.tmpCol.set(0xffffff), 0.5);
+    this.flashMat.color.setHex(this.colorway ?? spec.color).lerp(this.tmpCol.set(0xffffff), 0.5);
     this.flash.scale.setScalar(0.6 + this.flashT * 1.2);
     this.root.worldToLocal(this.models[this.current].muzzle.getWorldPosition(this.flash.position));
 

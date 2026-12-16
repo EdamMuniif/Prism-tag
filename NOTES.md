@@ -109,22 +109,26 @@ Bugs found by testing and fixed: host-originated messages had no sender id (kill
 - Calibration assist: degree ticks every 15 deg around the hex, a long green dotted ray along arena forward, big HEADING readout. Align the ray with a real wall/door edge
   on EVERY phone (and stand on the same floor spot): that is the only shared reference, there is no magnetometer/compass in WebXR. +/-3 deg is a target, NOT measured.
 
-## >>> PICKUP POINT (read this first in the next run) <<<
-State: Phases 1-5 are committed and pushed (verified on desktop only). Nothing has run on a real phone.
-In the working tree / repo but NOT wired into the game yet:
-- Phase 6 modules written by a helper agent and typechecked (not rendered/tested in a browser): `src/core/Progression.ts` (profile, ranks Initiate/Striker/Prism Ace,
-  cosmetics catalog, recordMatch), `src/ui/HoloBanner.ts` + `holo.css` (elimination banner with crest + dissolve), `src/ui/ArmoryOverlay.ts` + `armory.css` (armory + post-match summary).
-- Phase 7 files written by a helper agent: `README.md`, `vercel.json` (not deployed; user declined hosting for now). README does not yet describe Phases 4-5.
-TODO, in order:
-1. Phase 6 wiring in `src/main.ts`: `new Progression()`, `HoloBanner`, `ArmoryOverlay`; ARMORY button in the lobby (`LobbyOverlay`); count shots fired / shots hit / tags / bank-shot tags
-   (needs `TracerSystem` to expose `lastHitBounces`); call `recordMatch` at solo game over and multiplayer match over, then `armory.showSummary(summary)`;
-   apply equipped colorway to the blaster core + own bolts (default Cyber Cyan = keep native weapon colours); send each player's equipped cosmetics in HELLO/ROSTER
-   (`PlayerInfo.cos`) so the VICTIM sees the KILLER's crest + dissolve in `HoloBanner` when tagged (replace the plain `hud.banner('TAGGED BY ...')`).
-2. Phase 7: recovery overlays (WebXR unsupported -> offer iOS/desktop; camera permission denied; low-light tracking warning; WebRTC peer reconnect), battery guardrails
-   (pause MediaPipe in LOBBY/GAMEOVER - `pose.update(..., active)` already only runs in PLAYING; cap DPR at 2 - done), update README for Phases 4-5, final build.
-3. A read-only bug review of Phases 1-4 was delegated; if its findings did not reach this session, re-run a review of `src/main.ts`, `src/net/*`, `src/xr/XRSessionManager.ts`.
-4. Phone test (TEST_ON_PHONE.md): Android AR, two phones, hotspot or home Wi-Fi (company Wi-Fi blocks phone-to-PC and may block WebRTC).
-Rules: user wants short replies, no commits without being asked EXCEPT they asked for every update to be pushed; commits must use `--no-gpg-sign` (their signing key path is missing);
-never commit `refs/` (third-party screenshots), never commit secrets.
+## Phase 6 (done, desktop verified)
+- Local progression (`core/Progression.ts`, localStorage `prism.profile`): wins/tags/accuracy/bank-shot tags/best wave, xp + Prism Credits, ranks Initiate (0 wins) / Striker (5) / Prism Ace (15).
+  Solo counts as a "win" when you reach wave 5. xp = 10/tag + 50 for a win; credits = xp/5.
+- Armory (lobby ARMORY button): colorways (Cyber Cyan = native blaster colours; others recolour my blaster core + bolts), holo-crest banners, elimination dissolve effects; unlock with credits.
+  Post-match summary (tags, bank-shot tags, accuracy, drone wave, xp, credits, rank-up) shows after solo game over and multiplayer match over. Prices are guesses (`COSMETICS`).
+- Equipped cosmetics travel with the roster (`PlayerInfo.cos`, `COS` message): when you are tagged you see the KILLER's crest + dissolve + colorway in `HoloBanner` for the 4 s respawn.
+- Verified (two tabs): roster carries cosmetics, tag -> victim sees "TAGGED BY HOST" holo banner, host stats count fired/hit/tags, unlock/equip by real clicks, persistence, summary panel at 812x375.
+- NOT verified: the three dissolve effects and three crests individually (only neon-grid + chromatic-glitch seen), Samsung Internet backdrop-filter, bank-shot detection in multiplayer (time-window heuristic: a bounced hit within 1.5 s of a tag).
 
-(older) Next step before this pickup point: test Phases 1-5 on two phones on a home/hotspot network.
+## Review fixes applied (read-only agent review of Phases 1-4)
+RAIL-9 charge no longer fires when you are tagged/paused; VOLT-ARC arcs no longer pass through walls; REDO CALIBRATION is refused mid-match in multiplayer;
+join()/leave() are cancellable and clean up Peer/channels; a late joiner gets KICK 'MATCH IN PROGRESS'; double-tap guards (start buttons, host/join); keys cleared on blur;
+LMB works when pointer lock is refused; leaveToLobby unpauses; lobby is see-through (50%) in AR; per-frame allocations removed from compass/score/shield HUD.
+Known, not fixed: DesktopFallback listeners are never removed (no dispose()).
+
+## >>> PICKUP POINT (read this first in the next run) <<<
+State: Phases 1-6 committed and pushed (desktop-verified only; NOTHING has run on a real phone). Remaining: Phase 7 (production hardening), then the phone test.
+TODO:
+1. Phase 7: recovery overlays (WebXR unsupported -> offer iOS/desktop; camera permission denied; low-light tracking warning; WebRTC peer reconnect), battery/thermal guardrails
+   (MediaPipe only runs in PLAYING already; DPR cap 2 done), README update for Phases 4-6 (README + vercel.json exist, written by a helper, not deployed), final build.
+2. Phone test (TEST_ON_PHONE.md): Android AR, two phones, hotspot/home Wi-Fi (company Wi-Fi blocks phone-to-PC and may block WebRTC; PeerJS cloud + STUN only, no TURN).
+Rules: user wants short replies; every update should be pushed (they asked); commits use `--no-gpg-sign` (their signing key path is missing); never commit `refs/`
+(third-party screenshots) or secrets; user declined Vercel/Pages hosting for now and Blender work (token cost).

@@ -66,6 +66,12 @@ export class WeaponController {
     if (down && wasUp) this.tryStart();
   }
 
+  /** Trigger released because the game state changed (paused / tagged): drop any charge WITHOUT firing. */
+  cancelTrigger(): void {
+    this.triggerHeld = false;
+    this.cancelAction();
+  }
+
   /** Quick-swap between the two loadout slots. */
   swap(): void {
     this.slot = this.slot === 0 ? 1 : 0;

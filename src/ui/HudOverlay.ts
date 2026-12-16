@@ -56,6 +56,7 @@ export class HudOverlay {
   private el: Record<string, HTMLElement> = {};
   private toastTimer = 0;
   private lastHeat = -1;
+  private lastShield = -1;
   private lastHp = -1;
   private soundOn = true;
   private flickOn = true;
@@ -299,7 +300,11 @@ export class HudOverlay {
       this.el.hpnum.textContent = String(Math.round(hp));
     }
     this.el.reticle.classList.toggle('ads', ads > 0.5);
-    this.el.shfill.style.height = Math.round((shield / maxShield) * 100) + '%';
+    const sh = Math.round((shield / maxShield) * 100);
+    if (sh !== this.lastShield) {
+      this.lastShield = sh;
+      this.el.shfill.style.height = sh + '%';
+    }
     this.el.firebtn.classList.toggle('charging', charge > 0.01);
     if (charge > 0.01) this.el.firebtn.style.setProperty('--charge', Math.round(charge * 360) + 'deg');
   }
@@ -387,8 +392,8 @@ export class HudOverlay {
    * Holographic visor arc: one chevron per off-screen threat.
    * `rel` = signed bearing in radians, 0 = straight ahead, positive = to the right. `urgency` 0..1.
    */
-  updateCompass(items: { rel: number; urgency: number }[]): void {
-    while (this.chevrons.length < items.length) {
+  updateCompass(items: { rel: number; urgency: number }[], n = items.length): void {
+    while (this.chevrons.length < n) {
       const c = document.createElement('div');
       c.className = 'chev';
       c.innerHTML = '<svg viewBox="0 0 16 20"><path d="M3 2 L12 10 L3 18" fill="none" stroke="currentColor" stroke-width="3.2" stroke-linecap="round" stroke-linejoin="round"/></svg>';
@@ -397,9 +402,9 @@ export class HudOverlay {
     }
     for (let i = 0; i < this.chevrons.length; i++) {
       const c = this.chevrons[i];
-      const it = items[i];
+      const it = i < n ? items[i] : undefined;
       if (!it) {
-        c.style.display = 'none';
+        if (c.style.display !== 'none') c.style.display = 'none';
         continue;
       }
       const t = Math.max(-1, Math.min(1, it.rel / Math.PI)); // -1 = directly behind-left, 1 = behind-right

@@ -30,7 +30,7 @@ export class LobbyOverlay {
     this.root.className = 'hidden';
     this.root.innerHTML = `
       <div class="lcard panel">
-        <div class="ltabs" id="lTabs"></div>
+        <div class="lhead"><div class="ltabs" id="lTabs"></div><button class="btn" id="lArmory">ARMORY</button></div>
         <div class="lbody">
           <div class="lleft">
             <div class="lcode hidden" id="lCodeBox"><span class="cap">ROOM</span><b id="lCode"></b></div>
@@ -62,6 +62,7 @@ export class LobbyOverlay {
       </div>`;
     parent.appendChild(this.root);
     const q = <T extends HTMLElement>(id: string) => this.root.querySelector('#' + id) as T;
+    q('lArmory').addEventListener('click', () => this.bus.emit('lobby:armory'));
     q('lSolo').addEventListener('click', () => this.bus.emit('lobby:start'));
     q('lHost').addEventListener('click', () => this.bus.emit('lobby:host'));
     q('lJoin').addEventListener('click', () => this.bus.emit('lobby:join', { code: q<HTMLInputElement>('lJoinIn').value }));

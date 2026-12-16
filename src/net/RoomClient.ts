@@ -3,6 +3,7 @@ import type { WallData } from '../xr/ArenaBuilder';
 import {
   LocalTransport,
   PeerTransport,
+  type Cosmetics,
   type MatchMode,
   type NetMsg,
   type PlayerInfo,
@@ -53,8 +54,13 @@ export class RoomClient {
   scores: Record<string, number> = {};
   teamScores: [number, number] = [0, 0];
   live = false; // match running
+  private started = false; // host pressed START: the room is closed to newcomers
+  private gen = 0; // bumps on leave() so an in-flight join() can tell it was cancelled
+  private joinTimer = 0;
   ev: RoomEvents = {};
   private tr: Transport | null = null;
+  private cancelJoin: (() => void) | null = null;
+  myCos: Cosmetics | undefined;
 
   constructor(
     private getWalls: () => WallData[],
@@ -91,7 +97,7 @@ export class RoomClient {
         this.role = 'host';
         this.code = code;
         this.myId = tr.myId;
-        this.players = [{ id: 'host', name: 'HOST', team: 0, slot: 0 }];
+        this.players = [{ id: 'host', name: 'HOST', team: 0, slot: 0, cos: this.myCos }];
         this.resetScores();
         this.ev.onRoster?.();
         return code;
@@ -106,30 +112,56 @@ export class RoomClient {
 
   async join(code: string): Promise<void> {
     this.leave();
+    const g = this.gen;
     const tr = this.useLocal ? new LocalTransport() : new PeerTransport();
-    await tr.open('guest', code);
+    try {
+      await tr.open('guest', code);
+    } catch (e) {
+      tr.close(); // do not leave a live Peer / channel behind
+      throw e;
+    }
+    if (g !== this.gen) {
+      tr.close();
+      throw new Error('CANCELLED');
+    }
     this.bind(tr);
     this.role = 'guest';
     this.code = code;
     this.myId = tr.myId;
-    tr.send({ t: 'HELLO', name: 'PILOT' });
+    tr.send({ t: 'HELLO', name: 'PILOT', cos: this.myCos });
     // wait for the roster so "joined" really means joined
-    await new Promise<void>((res, rej) => {
-      const t = setTimeout(() => rej(new Error('NO ANSWER FROM HOST')), 6000);
-      const prev = this.ev.onRoster;
-      this.ev.onRoster = () => {
-        clearTimeout(t);
-        this.ev.onRoster = prev;
-        prev?.();
-        res();
-      };
-    });
+    const prev = this.ev.onRoster;
+    try {
+      await new Promise<void>((res, rej) => {
+        this.joinTimer = window.setTimeout(() => rej(new Error('NO ANSWER FROM HOST')), 6000);
+        this.ev.onRoster = () => {
+          clearTimeout(this.joinTimer);
+          res();
+        };
+        this.cancelJoin = () => rej(new Error('CANCELLED'));
+      });
+    } finally {
+      clearTimeout(this.joinTimer);
+      this.ev.onRoster = prev;
+      this.cancelJoin = null;
+    }
+    prev?.();
   }
 
   leave(): void {
-    this.tr?.close();
+    this.gen++;
+    clearTimeout(this.joinTimer);
+    this.cancelJoin?.();
+    // detach first: closing a transport can fire disconnect callbacks that must not look like "host left"
+    const t = this.tr;
     this.tr = null;
     this.role = null;
+    this.started = false;
+    if (t) {
+      t.onPeer = () => {};
+      t.onMessage = () => {};
+      t.close();
+    }
     this.code = '';
     this.players = [];
     this.live = false;
@@ -149,6 +181,17 @@ export class RoomClient {
     this.broadcastRoster();
   }
 
+  /** Tell the room what I have equipped (call whenever it changes, and before joining). */
+  setCosmetics(cos: Cosmetics): void {
+    this.myCos = cos;
+    if (!this.tr) return;
+    if (this.role === 'host') {
+      const me = this.players.find((p) => p.id === 'host');
+      if (me) me.cos = cos;
+      this.broadcastRoster();
+    } else this.tr.send({ t: 'COS', cos });
+  }
+
   setEqual(on: boolean): void {
     if (this.role !== 'host') return;
     this.equal = on;
@@ -164,6 +207,7 @@ export class RoomClient {
   start(): void {
     if (this.role !== 'host') return;
     this.live = false;
+    this.started = true;
     this.resetScores();
     this.tr?.send({ t: 'START' });
   }
@@ -251,13 +295,17 @@ export class RoomClient {
     switch (msg.t) {
       case 'HELLO': {
         if (this.players.some((p) => p.id === from)) break;
+        if (this.started || this.live) {
+          this.tr?.send({ t: 'KICK', reason: 'MATCH IN PROGRESS' }, { to: from });
+          break;
+        }
         if (this.players.length >= MAX_BY_MODE[this.mode]) {
           this.tr?.send({ t: 'KICK', reason: 'ROOM FULL' }, { to: from });
           break;
         }
         const slot = [0, 1, 2, 3, 4, 5].find((s) => !this.players.some((p) => p.slot === s)) ?? this.players.length;
         const team = (this.mode === 'squad' ? slot % 2 : 0) as 0 | 1;
-        this.players.push({ id: from, name: 'PILOT-' + slot, team, slot });
+        this.players.push({ id: from, name: 'PILOT-' + slot, team, slot, cos: msg.cos });
         this.broadcastRoster();
         this.tr?.send({ t: 'BARRIERS', walls: this.getWalls() }, { to: from });
         break;
@@ -265,6 +313,14 @@ export class RoomClient {
       case 'TEAM':
         if (this.mode === 'squad') this.toggleTeam(from);
         break;
+      case 'COS': {
+        const p = this.players.find((x) => x.id === from);
+        if (p) {
+          p.cos = msg.cos;
+          this.broadcastRoster();
+        }
+        break;
+      }
       case 'POSE':
         this.ev.onPose?.(from, { ...msg, from });
         this.relay(from, msg, true);

@@ -7,12 +7,20 @@ export interface PlayerInfo {
   name: string;
   team: 0 | 1;
   slot: number;
+  /** equipped cosmetics, shown to whoever this player tags */
+  cos?: Cosmetics;
+}
+export interface Cosmetics {
+  colorway: string;
+  crest: string;
+  dissolve: string;
 }
 type V3 = [number, number, number];
 
 /** Everything that crosses the wire. `from` is stamped by the host when it relays. */
 export type NetMsg =
-  | { t: 'HELLO'; name: string }
+  | { t: 'HELLO'; name: string; cos?: Cosmetics }
+  | { t: 'COS'; cos: Cosmetics }
   | { t: 'ROSTER'; players: PlayerInfo[]; mode: MatchMode; equal: boolean }
   | { t: 'TEAM' }
   | { t: 'START' }
