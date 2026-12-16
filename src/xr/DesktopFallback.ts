@@ -17,6 +17,10 @@ export class DesktopFallback {
   pitch = 0;
   readonly position = new THREE.Vector3(0, DESKTOP_EYE_HEIGHT, 0);
   cameraOk = false;
+  /** average camera luminance is very low (rear camera covered / dark room) */
+  lowLight = false;
+  private lightCanvas = document.createElement('canvas');
+  private lightT = 0;
   private keys = new Set<string>();
   private video = document.getElementById('cam') as HTMLVideoElement;
   private simBg = document.getElementById('sim-bg') as HTMLElement;
@@ -52,6 +56,34 @@ export class DesktopFallback {
     if (this.mode === 'desktop') {
       document.body.classList.add('desktop-mode');
       this.bindDesktop();
+    }
+  }
+
+  /** Retry the camera after the user fixed the permission. Returns whether it is now live. */
+  async retryCamera(): Promise<boolean> {
+    await this.startCamera();
+    this.simBg.style.display = this.cameraOk ? 'none' : 'block';
+    this.video.style.display = this.cameraOk ? 'block' : 'none';
+    return this.cameraOk;
+  }
+
+  private sampleLight(dt: number): void {
+    this.lightT += dt;
+    if (this.lightT < 2 || !this.cameraOk || this.video.readyState < 2) return;
+    this.lightT = 0;
+    const c = this.lightCanvas;
+    c.width = 16;
+    c.height = 9;
+    const g = c.getContext('2d', { willReadFrequently: true });
+    if (!g) return;
+    try {
+      g.drawImage(this.video, 0, 0, 16, 9);
+      const d = g.getImageData(0, 0, 16, 9).data;
+      let sum = 0;
+      for (let i = 0; i < d.length; i += 4) sum += 0.2126 * d[i] + 0.7152 * d[i + 1] + 0.0722 * d[i + 2];
+      this.lowLight = sum / (d.length / 4) < 35;
+    } catch {
+      /* tainted or unavailable: ignore */
     }
   }
 
@@ -175,6 +207,7 @@ export class DesktopFallback {
 
   /** Drive the three.js camera. Call every frame when not in XR. */
   update(dt: number, camera: THREE.Camera): void {
+    this.sampleLight(dt);
     if (this.mode === 'desktop') {
       const sp = 2.2 * this.speedMult * dt;
       const fx = -Math.sin(this.yaw);

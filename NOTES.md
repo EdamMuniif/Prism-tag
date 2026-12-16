@@ -124,11 +124,15 @@ join()/leave() are cancellable and clean up Peer/channels; a late joiner gets KI
 LMB works when pointer lock is refused; leaveToLobby unpauses; lobby is see-through (50%) in AR; per-frame allocations removed from compass/score/shield HUD.
 Known, not fixed: DesktopFallback listeners are never removed (no dispose()).
 
+## Phase 7 (PARTLY done, desktop-compiled only)
+Done: `ui/RecoveryOverlay.ts` (blocking card + warning strip); AR start failure explains a denied permission; camera-blocked card with RETRY CAMERA in desktop/iPhone modes;
+low-light warning (camera luminance sampled every 2 s, fallback modes only); tracking-lost warning in AR (`XRSessionManager.trackingLostSec`, viewer pose missing/emulated > 1.2 s);
+MediaPipe only runs in PLAYING and DPR is capped at 2 (earlier phases); README.md + vercel.json exist (helper-written, nothing deployed).
+NOT done: WebRTC auto-reconnect (plan: persistent client token in HELLO so the host can re-bind a returning guest to its slot/score while `started`; guest retries `room.join` 4x
+with a "CONNECTION LOST" card, `game.paused` meanwhile), battery/thermal guardrails (adaptive pixel ratio when FPS < 45; navigator.getBattery low-battery saver),
+README update for Phases 4-6. None of the Phase 7 recovery screens were exercised in a browser (the dev pane blocks the camera, no AR hardware).
+
 ## >>> PICKUP POINT (read this first in the next run) <<<
-State: Phases 1-6 committed and pushed (desktop-verified only; NOTHING has run on a real phone). Remaining: Phase 7 (production hardening), then the phone test.
-TODO:
-1. Phase 7: recovery overlays (WebXR unsupported -> offer iOS/desktop; camera permission denied; low-light tracking warning; WebRTC peer reconnect), battery/thermal guardrails
-   (MediaPipe only runs in PLAYING already; DPR cap 2 done), README update for Phases 4-6 (README + vercel.json exist, written by a helper, not deployed), final build.
-2. Phone test (TEST_ON_PHONE.md): Android AR, two phones, hotspot/home Wi-Fi (company Wi-Fi blocks phone-to-PC and may block WebRTC; PeerJS cloud + STUN only, no TURN).
-Rules: user wants short replies; every update should be pushed (they asked); commits use `--no-gpg-sign` (their signing key path is missing); never commit `refs/`
-(third-party screenshots) or secrets; user declined Vercel/Pages hosting for now and Blender work (token cost).
+State: Phases 1-6 done + Phase 7 partly done, all pushed. NOTHING has run on a real phone. Next: finish Phase 7 items above, then the phone test (TEST_ON_PHONE.md).
+Rules: user wants short replies; push every update (they asked); commits use `--no-gpg-sign` (their signing key path is missing); never commit `refs/` (third-party screenshots) or secrets;
+user declined Vercel/Pages hosting for now and Blender work (token cost).

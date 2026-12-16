@@ -18,6 +18,8 @@ export class XRSessionManager {
   private onFrame: FrameCallback = () => {};
   private last = 0;
   hitTestAvailable = false;
+  /** seconds the viewer pose has been missing / emulated (tracking lost, usually low light or a blank wall) */
+  trackingLostSec = 0;
 
   constructor() {
     this.renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true, powerPreference: 'high-performance' });
@@ -107,8 +109,13 @@ export class XRSessionManager {
     return this.hasHit ? this.lastHit : null;
   }
 
-  private pollHit(frame: XRFrame | undefined): void {
+  private pollHit(frame: XRFrame | undefined, dt: number): void {
     this.hasHit = false;
+    if (frame) {
+      const ref0 = this.renderer.xr.getReferenceSpace();
+      const pose = ref0 ? frame.getViewerPose(ref0) : null;
+      this.trackingLostSec = !pose || pose.emulatedPosition ? this.trackingLostSec + dt : 0;
+    } else this.trackingLostSec = 0;
     if (!frame || !this.hitSource) return;
     const ref = this.renderer.xr.getReferenceSpace();
     if (!ref) return;
@@ -127,7 +134,7 @@ export class XRSessionManager {
     this.renderer.setAnimationLoop((now: number, frame?: XRFrame) => {
       const dt = Math.min(0.05, (now - this.last) / 1000);
       this.last = now;
-      this.pollHit(frame);
+      this.pollHit(frame, dt);
       this.onFrame(dt, frame);
       this.renderer.render(this.scene, this.camera);
     });

@@ -20,6 +20,7 @@ import { LobbyOverlay } from './ui/LobbyOverlay';
 import { Progression, colorwayHex, DEFAULT_EQUIPPED } from './core/Progression';
 import { HoloBanner } from './ui/HoloBanner';
 import { ArmoryOverlay } from './ui/ArmoryOverlay';
+import { RecoveryOverlay } from './ui/RecoveryOverlay';
 import { WeaponController } from './weapons/WeaponController';
 import { BlasterViewmodel } from './weapons/BlasterViewmodel';
 import { WEAPONS } from './weapons/WeaponCatalog';
@@ -64,6 +65,7 @@ const pickups = new PickupSystem(origin.arenaRoot);
 const gadget = new GadgetSystem(origin.arenaRoot, tracer.obstacles);
 
 // ---------- progression, cosmetics, post-match summary (all local, saved on this device) ----------
+const recovery = new RecoveryOverlay(overlayEl);
 const progression = new Progression();
 const holo = new HoloBanner(overlayEl);
 const armory = new ArmoryOverlay(overlayEl, progression);
@@ -654,12 +656,26 @@ async function beginInner(choice: StartChoice): Promise<void> {
         () => game.state === 'PLAYING',
       );
       await fallback.start();
+      if (!fallback.cameraOk) {
+        const fb = fallback;
+        recovery.show({
+          title: 'CAMERA BLOCKED',
+          text: 'No camera feed, so the game uses a simulated arena. Allow camera access for this site in the browser settings, then retry.',
+          buttons: [
+            { label: 'RETRY CAMERA', primary: true, onClick: () => void fb.retryCamera().then((ok) => ok && recovery.hide()) },
+            { label: 'CONTINUE WITHOUT CAMERA', onClick: () => recovery.hide() },
+          ],
+        });
+      }
     }
   } catch (e) {
     console.error(e);
+    const name = (e as Error).name;
     hud.setStartError(
       choice === 'xr'
-        ? 'Could not start AR: ' + ((e as Error).message || 'unknown error') + '. Try Desktop or iPhone mode.'
+        ? name === 'NotAllowedError' || name === 'SecurityError'
+          ? 'Camera / AR permission was denied. Allow camera access for this site in the browser settings and tap ENTER AR again, or use Desktop / iPhone mode.'
+          : 'Could not start AR: ' + ((e as Error).message || 'unknown error') + '. Try Desktop or iPhone mode.'
         : 'Could not start: ' + ((e as Error).message || 'unknown error'),
     );
     return;
@@ -707,6 +723,16 @@ xr.run((dt) => {
 
   xr.camera.getWorldPosition(tmpCam);
   origin.toArenaLocal(tmpCam, eyeLocal);
+  const playing = game.state === 'PLAYING' || game.state === 'CALIBRATING' || game.state === 'ARENA_SETUP';
+  recovery.warn(
+    !playing
+      ? null
+      : xr.isPresenting && xr.trackingLostSec > 1.2
+        ? 'TRACKING LOST // MOVE SLOWLY, ADD LIGHT'
+        : fallback?.lowLight
+          ? 'LOW LIGHT // CAMERA IMAGE IS VERY DARK'
+          : null,
+  );
 
   avatars.update(performance.now());
   if (multi && room.connected && (game.state === 'PLAYING' || game.state === 'TAGGED' || game.state === 'ARENA_SETUP')) {
@@ -796,5 +822,5 @@ function updateCompass(): void {
 void showStart();
 
 if (import.meta.env.DEV) {
-  (window as unknown as Record<string, unknown>).__prism = { progression, armory, holo, stats, pickups, gadget, game, weapons, tracer, origin, viewmodel, xr, bus, arena, drones, pose, hud, room, avatars, lobby, get fallback() { return fallback; } };
+  (window as unknown as Record<string, unknown>).__prism = { recovery, progression, armory, holo, stats, pickups, gadget, game, weapons, tracer, origin, viewmodel, xr, bus, arena, drones, pose, hud, room, avatars, lobby, get fallback() { return fallback; } };
 }
