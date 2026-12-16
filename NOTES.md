@@ -1,6 +1,6 @@
 # PICKUP NOTES
 
-## Status: Phase 1 + Phase 2 DONE (verified on desktop sim only; nothing tested on a real phone yet)
+## Status: Phases 1-3 DONE (verified on desktop only; nothing tested on a real phone yet)
 - `npm run build` passes (tsc strict + vite build).
 - Verified in desktop sim (`?desktop=1`): calibration hex, origin lock, HUD, PULSE-7 3-round burst,
   PRISM-X ricochet off the test wall, heat build, overheat lock-out, vent, fins/core heat glow.
@@ -65,4 +65,27 @@
 - Energy Pillars from the spec are not built (walls only).
 - Pose "lock" currently only draws brackets; damage to real people is Phase 3.
 
-## Next: Phase 3 (lobby, QR join, WebRTC multiplayer) once Phase 1/2 are tested on a phone.
+## Phase 3 (done, verified with two desktop tabs)
+- Flow: start screen (platform) -> LOBBY (SOLO WAVE / FREE FOR ALL 4 / SQUAD CLASH 3v3) -> host/join -> everyone CALIBRATING -> host builds walls (ARENA_SETUP) ->
+  host START MATCH -> PLAYING -> first to 10 tags (squads: team total) -> MATCH OVER -> BACK TO LOBBY. Late guests who lock after the host started join immediately.
+- `net/Transport.ts`: PeerTransport (real WebRTC via the free PeerJS cloud signaling server, reliable + unreliable data channels) and LocalTransport
+  (BroadcastChannel between tabs; force with `?net=local`). Host peer id = `prismtag-<CODE>`, so NO room-registry server is needed.
+- `net/RoomClient.ts`: star topology through the host (not a full mesh): host owns roster/teams/scoreboard, relays everything.
+  Hits are decided on the SHOOTER's device (cover is tested first, range 25 m); the victim applies damage; tag count is kept by the host.
+- `net/SyncInterpolator.ts`: 25 Hz poses, rendered 100 ms in the past; remote avatars are low-poly stand-ins with head + body hit spheres (headshot x1.5).
+- Squad: no friendly fire (teammate targets are disabled). EQUAL STATS: every bolt does 30 damage. Tagged: 4 s respawn at full HP.
+- `?room=XXXX` auto-fills and auto-joins after you pick a platform. QR encodes `origin + ?room=CODE`.
+- DEVIATIONS from the plan: no `api/room.ts` (not needed, see above); star instead of mesh; the 4 s respawn / 10-tag target are constants in main.ts / RoomClient.ts.
+
+### Phase 3 verified (two tabs, desktop): lobby host/join by code and by ?room= URL, QR renders, roster sync, wall sync (identical arena-local coords),
+GO, 25 Hz pose sync, shooter-side hits, cover blocks hits (0/12 behind a wall, 12/12 in the open), tag -> TAGGED -> 4 s respawn, host-counted score,
+first-to-10 -> MATCH OVER on both, BACK TO LOBBY, squad friendly-fire flag, real PeerJS/WebRTC join + both data channels open + wall/pose/GO over them.
+Bugs found by testing and fixed: host-originated messages had no sender id (kills never scored); hits were broadcast instead of addressed to the victim.
+
+### Phase 3 NOT verified
+- Two REAL phones: WebRTC across devices/NAT (PeerJS cloud + public STUN only, no TURN: some mobile networks / company Wi-Fi will fail to connect).
+- Arena alignment between phones. Everyone must lock the origin on the SAME floor spot facing the SAME direction; there is no automatic alignment (Phase 5 adds a grid + compass assist, +/-3 deg target).
+- A full squad (6) run; 4+ avatars triangle count (estimated ~2,000 total, not measured); reconnect after a dropped connection (Phase 7).
+- Unreliable channel behaviour under real packet loss.
+
+## Next: test Phases 1-3 on two phones on a home/hotspot network, then Phase 4 (supply pads, full arsenal, gadgets).

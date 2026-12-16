@@ -65,7 +65,7 @@ export class HudOverlay {
     for (const id of [
       'start', 'startCard', 'calib', 'calibStatus', 'lockBtn', 'hud', 'reticle', 'hpfill', 'heatfill',
       'heatwrap', 'aimbtn', 'firebtn', 'wchip', 'pausebtn', 'statusline', 'toast', 'pause', 'resume',
-      'recenter', 'reset', 'hpnum', 'brackets', 'dmg', 'setup', 'undoBtn', 'placeBtn', 'startBtn', 'gameover', 'goWave', 'goBest', 'againBtn', 'rebuildBtn', 'compass', 'waveinfo', 'banner', 'soundBtn', 'flickBtn', 'startNote', 'startErr',
+      'recenter', 'reset', 'hpnum', 'brackets', 'dmg', 'setup', 'undoBtn', 'placeBtn', 'startBtn', 'gameover', 'goWave', 'goBest', 'againBtn', 'rebuildBtn', 'compass', 'waveinfo', 'banner', 'goTitle', 'scoreline', 'soundBtn', 'flickBtn', 'startNote', 'startErr',
     ]) {
       this.el[id] = root.querySelector('#' + id) as HTMLElement;
     }
@@ -111,7 +111,7 @@ export class HudOverlay {
     </div>
 
     <div id="gameover" class="hidden"><div class="card panel">
-      <h2>VISOR DOWN</h2>
+      <h2 id="goTitle">VISOR DOWN</h2>
       <div class="big" id="goWave">WAVE 1</div>
       <div class="sub" id="goBest">BEST WAVE 1</div>
       <div class="btns">
@@ -123,6 +123,7 @@ export class HudOverlay {
     <div id="hud" class="hidden">
       <div id="compass" class="passive"><svg viewBox="0 0 300 34" preserveAspectRatio="none"><path d="M6 30 Q150 -14 294 30" fill="none" stroke="rgba(0,240,255,.28)" stroke-width="1.5"/></svg></div>
       <div id="waveinfo" class="passive"></div>
+      <div id="scoreline" class="passive"></div>
       <div id="banner" class="passive"></div>
       <div id="statusline" class="passive"></div>
       <div id="reticle" class="reticle"></div>
@@ -300,8 +301,39 @@ export class HudOverlay {
   }
 
   showGameOver(wave: number, best: number): void {
+    this.el.goTitle.textContent = 'VISOR DOWN';
     this.el.goWave.textContent = `WAVE ${wave}`;
     this.el.goBest.textContent = `BEST WAVE ${best}`;
+    this.el.againBtn.classList.remove('hidden');
+    this.el.rebuildBtn.textContent = 'REBUILD ARENA';
+  }
+
+  /** Multiplayer result: one button back to the lobby (a new match starts from there). */
+  showMatchOver(winner: string, detail: string): void {
+    this.el.goTitle.textContent = 'MATCH OVER';
+    this.el.goWave.textContent = `${winner} WINS`;
+    this.el.goBest.textContent = detail;
+    this.el.againBtn.classList.add('hidden');
+    this.el.rebuildBtn.textContent = 'BACK TO LOBBY';
+  }
+
+  /** ARENA_SETUP for non-hosts: wait for the host to build the arena and start. */
+  setSetupRole(role: 'owner' | 'guest', label = 'START WAVES'): void {
+    document.body.classList.toggle('setup-guest', role === 'guest');
+    const info = this.el.setup.querySelector('.info') as HTMLElement;
+    info.querySelector('h2')!.textContent = role === 'guest' ? 'WAITING FOR HOST' : 'BUILD YOUR ARENA';
+    (info.querySelector('p') as HTMLElement).innerHTML =
+      role === 'guest'
+        ? 'The host is placing cover walls. Stay on your marker. The match starts when the host presses START.'
+        : 'Aim at the floor, tap <b>PLACE WALL</b> to drop hard-light cover (max 3). Walls face you when placed.';
+    this.el.startBtn.textContent = label;
+  }
+
+  private lastScore = '';
+  setScoreLine(text: string): void {
+    if (text === this.lastScore) return;
+    this.lastScore = text;
+    this.el.scoreline.textContent = text;
   }
 
   flashDamage(): void {

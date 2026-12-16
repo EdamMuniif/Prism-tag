@@ -28,6 +28,16 @@
 10. The curved arc at the top shows pink chevrons for drones outside your view. Kill drones, walk over the green pellets for +25 HP.
 11. Body brackets (cyan boxes on people) only work in **iPhone/desktop camera modes**, not inside AR yet.
 
+## Phase 3: two phones, one match
+1. Both phones: open the same address (`https://<PC-IP>:5173`), accept the certificate warning, pick ENTER AR.
+2. Phone A: tab **FREE FOR ALL**, tap **HOST ROOM**. A 4-letter code and a QR appear.
+3. Phone B: type the code and tap **JOIN** (or scan A's QR: it opens the page with `?room=CODE`, then pick ENTER AR and it joins by itself).
+4. Phone A: **START MATCH**. BOTH phones: stand on the **same floor spot**, face the **same direction**, tap LOCK ARENA ORIGIN.
+5. A places walls (B sees them), A taps START MATCH. Shoot each other: first to 10 tags wins. Tagged = 4 s respawn.
+6. Check: do walls appear in the same real place on both phones? Does the other player's marker line up with where they really stand?
+7. SQUAD CLASH: SWITCH TEAM moves you between ALPHA/BRAVO. Teammates can't hurt each other. EQUAL STATS makes every shot do the same damage.
+Notes: this uses the free PeerJS cloud server (needs internet on both phones). If they can't connect, say what the lobby status text says.
+
 ## Company Wi-Fi blocks the phone? Use a hotspot
 Turn on your phone's hotspot, connect the PC to it, run `npm run dev` again and use the new Network address it prints.
 

@@ -10,6 +10,10 @@ import { TracerSystem } from './weapons/TracerSystem';
 import { ArenaBuilder } from './xr/ArenaBuilder';
 import { DroneManager } from './combat/DroneManager';
 import { PoseHitDetector } from './combat/PoseHitDetector';
+import { RoomClient, normalizeCode, TARGET_TAGS } from './net/RoomClient';
+import { RemoteAvatars } from './net/SyncInterpolator';
+import type { MatchMode } from './net/Transport';
+import { LobbyOverlay } from './ui/LobbyOverlay';
 import { WeaponController } from './weapons/WeaponController';
 import { BlasterViewmodel } from './weapons/BlasterViewmodel';
 import { WEAPONS } from './weapons/WeaponCatalog';
@@ -47,7 +51,18 @@ const flick = new FlickDetector(bus, () => game.isCombatActive);
 const arena = new ArenaBuilder(origin.arenaRoot, tracer, origin, bus);
 const drones = new DroneManager(origin.arenaRoot, tracer, bus);
 const pose = new PoseHitDetector(hud.bracketsEl);
+const lobby = new LobbyOverlay(overlayEl, bus);
+const room = new RoomClient(() => arena.walls, params.get('net') === 'local');
+const avatars = new RemoteAvatars(origin.arenaRoot, tracer, (id, dmg) => room.sendHit(id, dmg));
 let fallback: DesktopFallback | null = null;
+let multi = false; // current run is a multiplayer match
+let lobbyMode: MatchMode = 'solo';
+let lobbyStatus = '';
+let lastHitBy = '';
+let respawnTimer = 0;
+let poseAcc = 0;
+const EQUAL_DAMAGE = 30;
+const RESPAWN_S = 4;
 
 tracer.onRicochet = () => audio.ricochet();
 tracer.onImpact = () => audio.impact();
@@ -85,13 +100,175 @@ function stopRun(walls: boolean): void {
   }
 }
 
-function startWaves(): void {
+/** Enter PLAYING (solo waves or a multiplayer match). */
+function beginPlay(): void {
   stopRun(false);
   arena.setActive(false);
+  tracer.damageOverride = multi && room.equal ? EQUAL_DAMAGE : null;
   game.set('PLAYING');
-  drones.start();
   if (fallback?.cameraOk) void pose.init(document.getElementById('cam') as HTMLVideoElement);
 }
+
+function startWaves(): void {
+  beginPlay();
+  drones.start();
+}
+
+// ---------- multiplayer glue ----------
+function joinUrl(code: string): string {
+  const u = new URL(location.origin + location.pathname);
+  u.searchParams.set('room', code);
+  if (params.get('net') === 'local') u.searchParams.set('net', 'local');
+  return u.toString();
+}
+
+function renderLobby(): void {
+  lobby.render({
+    mode: room.role ? room.mode : lobbyMode,
+    role: room.role,
+    code: room.code,
+    players: room.players,
+    myId: room.myId,
+    equal: room.equal,
+    joinUrl: room.code ? joinUrl(room.code) : '',
+    status: lobbyStatus,
+  });
+}
+
+function scoreText(): string {
+  if (!multi) return '';
+  const mine = room.scores[room.myId] ?? 0;
+  if (room.mode === 'squad') return `ALPHA ${room.teamScores[0]}  —  BRAVO ${room.teamScores[1]}   (FIRST TO ${TARGET_TAGS})`;
+  const top = Math.max(0, ...Object.values(room.scores));
+  return `YOU ${mine} · TOP ${top} · FIRST TO ${TARGET_TAGS}`;
+}
+
+function leaveToLobby(): void {
+  window.clearTimeout(respawnTimer);
+  room.leave();
+  avatars.clear();
+  stopRun(true);
+  tracer.damageOverride = null;
+  origin.unlock();
+  multi = false;
+  hud.setSetupRole('owner');
+  lobbyStatus = '';
+  game.set('LOBBY');
+  lobby.show();
+  renderLobby();
+}
+
+room.ev.onRoster = () => {
+  if (room.role === 'guest') lobbyMode = room.mode;
+  avatars.setPlayers(room.players, room.myId, room.mode);
+  renderLobby();
+};
+room.ev.onStart = () => {
+  multi = true;
+  lobby.hide();
+  game.set('CALIBRATING');
+};
+room.ev.onBarriers = (walls) => {
+  arena.clear();
+  for (const w of walls) arena.add(w);
+};
+room.ev.onGo = () => {
+  if (game.state === 'ARENA_SETUP') beginPlay();
+};
+room.ev.onPose = (id, m) => avatars.interp.push(id, m.p, m.yaw, m.alive, performance.now());
+room.ev.onShot = (_id, m) => {
+  const spec = WEAPONS.find((w) => w.id === m.w);
+  if (!spec) return;
+  tracer.fireLocal(spec, new THREE.Vector3(...m.o), new THREE.Vector3(...m.d), true);
+  audio.shot(spec.id);
+};
+room.ev.onHit = (from, dmg) => {
+  if (game.state !== 'PLAYING') return;
+  lastHitBy = from;
+  game.damage(dmg);
+};
+room.ev.onScore = () => hud.setScoreLine(scoreText());
+room.ev.onEnd = (winner) => {
+  window.clearTimeout(respawnTimer);
+  tracer.clear();
+  game.set('GAMEOVER');
+  hud.showMatchOver(winner, scoreText().replace(/\s+/g, ' '));
+  audio.gameOver();
+};
+room.ev.onPeerLeft = (id) => {
+  hud.toast(`${room.playerName(id)} LEFT`);
+  avatars.remove(id);
+};
+room.ev.onHostLeft = () => {
+  hud.toast('HOST LEFT THE ROOM');
+  leaveToLobby();
+  lobbyStatus = 'HOST LEFT THE ROOM';
+  renderLobby();
+};
+room.ev.onKicked = (reason) => {
+  room.leave();
+  avatars.clear();
+  lobbyStatus = reason;
+  renderLobby();
+};
+
+bus.on('lobby:mode', ({ mode }) => {
+  if (room.role === 'host') room.setMode(mode);
+  else if (!room.role) lobbyMode = mode;
+  renderLobby();
+});
+bus.on('lobby:host', async () => {
+  lobbyStatus = 'OPENING ROOM...';
+  renderLobby();
+  try {
+    await room.host(lobbyMode === 'solo' ? 'ffa' : lobbyMode);
+    lobbyMode = room.mode;
+    lobbyStatus = 'SHARE THE CODE OR QR. START WHEN READY.';
+  } catch (e) {
+    lobbyStatus = (e as Error).message || 'COULD NOT HOST';
+  }
+  renderLobby();
+});
+bus.on('lobby:join', async ({ code }) => {
+  const c = normalizeCode(code);
+  if (c.length !== 4) {
+    lobbyStatus = 'ENTER THE 4-CHARACTER CODE';
+    renderLobby();
+    return;
+  }
+  lobbyStatus = `JOINING ${c}...`;
+  renderLobby();
+  try {
+    await room.join(c);
+    lobbyMode = room.mode;
+    lobbyStatus = 'JOINED. WAITING FOR THE HOST TO START.';
+  } catch (e) {
+    room.leave();
+    lobbyStatus = (e as Error).message || 'COULD NOT JOIN';
+  }
+  renderLobby();
+});
+bus.on('lobby:team', () => room.switchTeam());
+bus.on('lobby:equal', ({ on }) => room.setEqual(on));
+bus.on('lobby:leave', () => {
+  room.leave();
+  avatars.clear();
+  lobbyStatus = '';
+  renderLobby();
+});
+bus.on('lobby:start', () => {
+  if (!room.role) {
+    // solo wave
+    multi = false;
+    lobby.hide();
+    game.set('CALIBRATING');
+  } else if (room.role === 'host' && room.players.length >= 2) {
+    multi = true;
+    room.start();
+    lobby.hide();
+    game.set('CALIBRATING');
+  }
+});
 
 // ---------- events ----------
 bus.on('state', ({ to }) => {
@@ -133,7 +310,8 @@ bus.on('shot', ({ weaponId }) => {
   cam.getWorldDirection(tmpDir);
   tmpTarget.copy(tmpCam).addScaledVector(tmpDir, 30);
   tmpDir.copy(tmpTarget).sub(tmpMuzzle).normalize(); // converge on the crosshair
-  tracer.fire(spec, tmpMuzzle, tmpDir);
+  const f = tracer.fire(spec, tmpMuzzle, tmpDir);
+  if (multi && f) room.sendShot(weaponId, [f.origin.x, f.origin.y, f.origin.z], [f.dir.x, f.dir.y, f.dir.z]);
   viewmodel.kick(1);
   audio.shot(weaponId);
 });
@@ -144,10 +322,13 @@ bus.on('ui:lock', () => {
   audio.lock();
   bus.emit('origin:locked', o);
   game.set('ARENA_SETUP');
-  arena.setActive(true);
+  const guest = multi && room.role === 'guest';
+  arena.setActive(!guest);
+  hud.setSetupRole(guest ? 'guest' : 'owner', multi ? 'START MATCH' : 'START WAVES');
   hud.setWallCount(arena.count, 3);
   // dev aid (?testwall=1): pre-place one angled wall
-  if (params.get('testwall') === '1') arena.add({ x: 0, z: -5, yaw: 0.45, w: 1.6, h: 1.9 });
+  if (!guest && params.get('testwall') === '1') arena.add({ x: 0, z: -5, yaw: 0.45, w: 1.6, h: 1.9 });
+  if (guest && room.live) beginPlay(); // the host already started: jump straight in
 });
 // Desktop: LMB acts on the current setup step, Enter confirms (lock origin / start waves)
 bus.on('input:fire', ({ down }) => {
@@ -169,14 +350,26 @@ bus.on('arena:place', () => {
 bus.on('arena:undo', () => {
   if (game.state === 'ARENA_SETUP') arena.undo();
 });
-bus.on('arena:count', ({ n, max }) => hud.setWallCount(n, max));
+bus.on('arena:count', ({ n, max }) => {
+  hud.setWallCount(n, max);
+  if (multi && room.role === 'host') room.sendBarriers();
+});
 bus.on('arena:start', () => {
-  if (game.state === 'ARENA_SETUP') startWaves();
+  if (game.state !== 'ARENA_SETUP') return;
+  if (!multi) startWaves();
+  else if (room.role === 'host') {
+    room.go();
+    beginPlay();
+  }
 });
 bus.on('ui:restart', () => {
-  if (game.state === 'GAMEOVER') startWaves();
+  if (game.state === 'GAMEOVER' && !multi) startWaves();
 });
 bus.on('ui:rebuild', () => {
+  if (multi) {
+    leaveToLobby();
+    return;
+  }
   stopRun(false);
   arena.setActive(true);
   game.set('ARENA_SETUP');
@@ -188,7 +381,20 @@ bus.on('wave', ({ n }) => {
 bus.on('damage', () => {
   audio.hurt();
   hud.flashDamage();
-  if (game.hp <= 0 && game.state === 'PLAYING') {
+  if (game.hp <= 0 && game.state === 'PLAYING' && multi) {
+    // tagged by another player: report the kill, sit out RESPAWN_S seconds, come back at full HP
+    game.set('TAGGED');
+    room.sendTagged(lastHitBy);
+    hud.banner(`TAGGED BY ${room.playerName(lastHitBy)}`);
+    audio.gameOver();
+    respawnTimer = window.setTimeout(() => {
+      if (game.state !== 'TAGGED') return;
+      game.resetPlayer();
+      weapons.reset();
+      game.set('PLAYING');
+      hud.banner('BACK IN');
+    }, RESPAWN_S * 1000);
+  } else if (game.hp <= 0 && game.state === 'PLAYING') {
     const r = drones.finish();
     game.set('GAMEOVER');
     hud.showGameOver(r.wave, r.best);
@@ -200,6 +406,7 @@ bus.on('ui:reset', () => {
   stopRun(true);
   origin.unlock();
   game.set('CALIBRATING');
+  if (multi && room.role === 'host') room.sendBarriers(); // walls were cleared
 });
 bus.on('ui:recenter', () => {
   fallback?.recenter();
@@ -226,9 +433,8 @@ async function begin(choice: StartChoice): Promise<void> {
       document.body.classList.add('xr-active');
       xr.onSessionEnd = () => {
         document.body.classList.remove('xr-active');
-        stopRun(true);
-        origin.unlock();
-        game.set('LOBBY');
+        leaveToLobby();
+        lobby.hide();
         void showStart();
       };
     } else {
@@ -251,7 +457,15 @@ async function begin(choice: StartChoice): Promise<void> {
     return;
   }
   hud.hideStart();
-  game.set('CALIBRATING');
+  game.set('LOBBY');
+  lobby.show();
+  renderLobby();
+  const roomParam = params.get('room');
+  if (roomParam) {
+    lobby.setJoinCode(normalizeCode(roomParam));
+    lobbyMode = 'ffa';
+    bus.emit('lobby:join', { code: roomParam });
+  }
 }
 
 async function showStart(): Promise<void> {
@@ -285,6 +499,16 @@ xr.run((dt) => {
   xr.camera.getWorldPosition(tmpCam);
   origin.toArenaLocal(tmpCam, eyeLocal);
 
+  avatars.update(performance.now());
+  if (multi && room.connected && (game.state === 'PLAYING' || game.state === 'TAGGED' || game.state === 'ARENA_SETUP')) {
+    poseAcc += dt;
+    if (poseAcc >= 0.04) {
+      poseAcc = 0;
+      xr.camera.getWorldDirection(tmpDir);
+      const yaw = Math.atan2(-tmpDir.x, -tmpDir.z) - origin.arenaRoot.rotation.y;
+      room.sendPose([eyeLocal.x, eyeLocal.y, eyeLocal.z], yaw, game.state !== 'TAGGED');
+    }
+  }
   if (game.state === 'ARENA_SETUP') arena.updateReticle(xr.camera, xr.isPresenting ? xr.getHit() : null, 0);
 
   weapons.update(dt, game.isCombatActive);
@@ -294,8 +518,9 @@ xr.run((dt) => {
   pose.update(performance.now(), game.isCombatActive);
   updateCompass();
   hud.setWaveInfo(
-    game.state === 'PLAYING' ? `WAVE ${drones.wave} · ${drones.aliveCount} DRONES · BEST ${drones.best}` : '',
+    game.state === 'PLAYING' && !multi ? `WAVE ${drones.wave} · ${drones.aliveCount} DRONES · BEST ${drones.best}` : '',
   );
+  hud.setScoreLine(scoreText());
   hud.update(game.hp, game.maxHp, weapons.heat, weapons.overheated, viewmodel.adsAmount);
 });
 
@@ -311,7 +536,8 @@ function updateCompass(): void {
   const yawF = Math.atan2(-tmpDir.x, -tmpDir.z);
   const halfFov = Math.atan(1 / Math.max(0.1, cam.projectionMatrix.elements[0]));
   const items: { rel: number; urgency: number }[] = [];
-  for (const t of drones.threats) {
+  const threats = [...drones.threats, ...avatars.enemyPositions().map((pos) => ({ pos, charging: false }))];
+  for (const t of threats) {
     origin.toWorld(t.pos, tmpW);
     const dx = tmpW.x - tmpCam.x;
     const dz = tmpW.z - tmpCam.z;
@@ -327,5 +553,5 @@ function updateCompass(): void {
 void showStart();
 
 if (import.meta.env.DEV) {
-  (window as unknown as Record<string, unknown>).__prism = { game, weapons, tracer, origin, viewmodel, xr, bus, arena, drones, pose, hud, get fallback() { return fallback; } };
+  (window as unknown as Record<string, unknown>).__prism = { game, weapons, tracer, origin, viewmodel, xr, bus, arena, drones, pose, hud, room, avatars, lobby, get fallback() { return fallback; } };
 }

@@ -20,6 +20,13 @@ export interface Events {
   'ui:sound': { on: boolean };
   'ui:flick': { on: boolean };
   'ui:pause': { paused: boolean };
+  'lobby:mode': { mode: 'solo' | 'ffa' | 'squad' };
+  'lobby:host': undefined;
+  'lobby:join': { code: string };
+  'lobby:team': undefined;
+  'lobby:equal': { on: boolean };
+  'lobby:start': undefined;
+  'lobby:leave': undefined;
   'ui:restart': undefined;
   'ui:rebuild': undefined;
   'arena:place': undefined;

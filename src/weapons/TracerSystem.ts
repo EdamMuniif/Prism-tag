@@ -86,6 +86,7 @@ interface Bolt {
   bounces: number;
   maxBounces: number;
   damage: number;
+  remote: boolean; // a teammate's/opponent's bolt: visuals + cover only, hits are decided on the shooter's device
 }
 
 /**
@@ -95,6 +96,8 @@ interface Bolt {
 export class TracerSystem {
   readonly obstacles: Obstacle[] = [];
   readonly targets: HitTarget[] = [];
+  /** EQUAL STATS: when set, every player bolt deals this damage regardless of weapon. */
+  damageOverride: number | null = null;
   private bolts: Bolt[] = [];
   private sparks: ParticlePool;
   private mats = new Map<string, THREE.MeshBasicMaterial>();
@@ -127,6 +130,7 @@ export class TracerSystem {
         bounces: 0,
         maxBounces: 0,
         damage: 0,
+        remote: false,
       });
     }
     this.sparks = new ParticlePool(SPARK_POOL_SIZE, 0.05, 2.5);
@@ -148,26 +152,33 @@ export class TracerSystem {
     return m;
   }
 
-  /** originWorld / dirWorld in world space; converted into Arena Local here. */
-  fire(spec: WeaponSpec, originWorld: THREE.Vector3, dirWorld: THREE.Vector3): void {
-    const b = this.bolts.find((x) => !x.active);
-    if (!b) return;
+  /** originWorld / dirWorld in world space; converted into Arena Local here. Returns the local copies (for networking). */
+  fire(spec: WeaponSpec, originWorld: THREE.Vector3, dirWorld: THREE.Vector3): { origin: THREE.Vector3; dir: THREE.Vector3 } | null {
     this.arenaRoot.updateWorldMatrix(true, false);
-    const local = this.arenaRoot.worldToLocal(this.tmpA.copy(originWorld));
+    const origin = this.arenaRoot.worldToLocal(originWorld.clone());
     this.arenaRoot.getWorldQuaternion(this.tmpQ).invert();
-    const dirLocal = this.tmpB.copy(dirWorld).applyQuaternion(this.tmpQ).normalize();
+    const dir = dirWorld.clone().applyQuaternion(this.tmpQ).normalize();
+    return this.fireLocal(spec, origin, dir, false) ? { origin, dir } : null;
+  }
+
+  /** Already in Arena Local space. `remote` bolts never damage anything on this device. */
+  fireLocal(spec: WeaponSpec, origin: THREE.Vector3, dir: THREE.Vector3, remote: boolean): boolean {
+    const b = this.bolts.find((x) => !x.active);
+    if (!b) return false;
     b.active = true;
-    b.dir.copy(dirLocal);
+    b.remote = remote;
+    b.dir.copy(dir);
     b.speed = spec.speed;
     b.travelled = 0;
     b.bounces = 0;
     b.maxBounces = spec.maxBounces;
-    b.damage = spec.damage;
+    b.damage = this.damageOverride ?? spec.damage;
     b.mesh.material = this.matFor(spec);
     b.mesh.scale.set(spec.boltRadius, spec.boltRadius, spec.boltLength);
-    b.mesh.position.copy(local);
+    b.mesh.position.copy(origin);
     b.mesh.quaternion.setFromUnitVectors(this.zAxis, b.dir);
     b.mesh.visible = true;
+    return true;
   }
 
   /** Spark burst at an Arena Local position (used for drone deaths, impacts). */
@@ -189,7 +200,7 @@ export class TracerSystem {
       // 2) nearest target; it only counts if it is nearer than cover
       let tgtT = Infinity;
       let tgt: HitTarget | null = null;
-      for (const t of this.targets) {
+      for (const t of b.remote ? [] : this.targets) {
         if (!t.alive()) continue;
         const d = raySphere(p0, b.dir, Math.min(step, wallT), t.center, t.radius);
         if (d >= 0 && d < tgtT) {
