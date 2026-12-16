@@ -13,6 +13,7 @@ export interface Events {
   'input:aim': { down: boolean };
   'input:vent': { flick: boolean };
   'input:swap': undefined;
+  'input:confirm': undefined;
   'ui:lock': undefined;
   'ui:recenter': undefined;
   'ui:reset': undefined;

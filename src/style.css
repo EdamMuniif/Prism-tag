@@ -214,3 +214,6 @@ body.st-setup .reticle { opacity: .5; }
 .brk.head { opacity: .9; }
 .brk.lock { --c: var(--magenta); opacity: 1; filter: drop-shadow(0 0 6px var(--magenta)); }
 .brk.hidden { display: none; }
+
+.deskhint { display: none; margin-top: 4px; color: var(--dim); font-size: 10px; letter-spacing: .08em; }
+body.desktop-mode .deskhint { display: block; }

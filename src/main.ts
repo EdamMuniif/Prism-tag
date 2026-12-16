@@ -139,22 +139,36 @@ bus.on('shot', ({ weaponId }) => {
 });
 bus.on('toast', ({ text }) => hud.toast(text));
 bus.on('ui:lock', () => {
+  if (game.state !== 'CALIBRATING') return;
   const o = origin.lock(xr.camera);
   audio.lock();
   bus.emit('origin:locked', o);
-  hud.toast('ARENA ORIGIN LOCKED');
   game.set('ARENA_SETUP');
   arena.setActive(true);
   hud.setWallCount(arena.count, 3);
   // dev aid (?testwall=1): pre-place one angled wall
   if (params.get('testwall') === '1') arena.add({ x: 0, z: -5, yaw: 0.45, w: 1.6, h: 1.9 });
 });
+// Desktop: LMB acts on the current setup step, Enter confirms (lock origin / start waves)
+bus.on('input:fire', ({ down }) => {
+  if (!down) return;
+  if (game.state === 'CALIBRATING') bus.emit('ui:lock');
+  else if (game.state === 'ARENA_SETUP') bus.emit('arena:place');
+});
+bus.on('input:confirm', () => {
+  if (game.state === 'CALIBRATING') bus.emit('ui:lock');
+  else if (game.state === 'ARENA_SETUP') bus.emit('arena:start');
+  else if (game.state === 'GAMEOVER') bus.emit('ui:restart');
+});
 bus.on('arena:place', () => {
+  if (game.state !== 'ARENA_SETUP') return;
   const ok = arena.place();
   audio.ui();
   hud.toast(ok ? `WALL ${arena.count}/3 PLACED` : arena.count >= 3 ? 'WALL LIMIT REACHED' : 'TOO FAR AWAY');
 });
-bus.on('arena:undo', () => arena.undo());
+bus.on('arena:undo', () => {
+  if (game.state === 'ARENA_SETUP') arena.undo();
+});
 bus.on('arena:count', ({ n, max }) => hud.setWallCount(n, max));
 bus.on('arena:start', () => {
   if (game.state === 'ARENA_SETUP') startWaves();
@@ -219,7 +233,12 @@ async function begin(choice: StartChoice): Promise<void> {
       };
     } else {
       if (choice === 'ios') await tryLockLandscape();
-      fallback = new DesktopFallback(choice as FallbackMode, bus, () => game.state === 'PLAYING' && !game.paused);
+      fallback = new DesktopFallback(
+        choice as FallbackMode,
+        bus,
+        () => ['CALIBRATING', 'ARENA_SETUP', 'PLAYING'].includes(game.state) && !game.paused,
+        () => game.state === 'PLAYING',
+      );
       await fallback.start();
     }
   } catch (e) {
@@ -259,7 +278,7 @@ xr.run((dt) => {
         ? origin.onRealFloor
           ? 'FLOOR DETECTED // HEX SNAPPED TO REAL FLOOR'
           : 'SCANNING FLOOR... move the phone slowly (estimated floor in use)'
-        : 'SIMULATED FLOOR // fallback mode',
+        : 'SIMULATED FLOOR // desktop: click to look around, then Enter or LMB to lock',
     );
   }
 

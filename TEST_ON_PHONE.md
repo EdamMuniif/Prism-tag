@@ -41,3 +41,5 @@ Turn on your phone's hotspot, connect the PC to it, run `npm run dev` again and 
 ## No Android handy?
 - iPhone: add `?ios-fallback=1` to the address (camera + gyro, no real AR).
 - PC only: `npm run dev:local`, then open `http://localhost:5174/?desktop=1&testwall=1`.
+  Click the page once to capture the mouse (Esc frees it). Calibrate/setup: LMB or Enter = lock origin / place wall, Z = undo, Enter = start waves.
+  Play: LMB or Space fire, RMB aim, V vent, Q swap, WASD move.

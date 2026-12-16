@@ -101,6 +101,7 @@ export class HudOverlay {
       <div class="info panel">
         <h2>BUILD YOUR ARENA</h2>
         <p>Aim at the floor, tap <b>PLACE WALL</b> to drop hard-light cover (max 3). Walls face you when placed. Drones hide behind them too.</p>
+        <small class="deskhint">Desktop: click to look, LMB place, Z undo, Enter start. Esc frees the mouse.</small>
       </div>
       <div class="row">
         <button id="undoBtn" class="btn hud-ctl">UNDO</button>
@@ -141,7 +142,7 @@ export class HudOverlay {
       <button id="reset" class="btn block">REDO CALIBRATION</button>
       <div class="toggle"><span>SOUND</span><button id="soundBtn" class="btn on">ON</button></div>
       <div class="toggle"><span>FLICK TO VENT</span><button id="flickBtn" class="btn on">ON</button></div>
-      <div class="help">Flick your wrist downward or tap the heat bar to vent. Desktop: LMB fire, RMB aim, V vent, Q swap, WASD move, Space fire.</div>
+      <div class="help">Flick your wrist downward or tap the heat bar to vent. Desktop: click to capture the mouse (Esc frees it). Setup: LMB lock/place, Z undo, Enter confirm. Play: LMB/Space fire, RMB aim, V vent, Q swap, WASD move.</div>
     </div></div>`;
   }
 

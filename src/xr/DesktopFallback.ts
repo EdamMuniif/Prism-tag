@@ -27,7 +27,16 @@ export class DesktopFallback {
   private q1 = new THREE.Quaternion(-Math.sqrt(0.5), 0, 0, Math.sqrt(0.5));
   private zee = new THREE.Vector3(0, 0, 1);
 
-  constructor(private mode: FallbackMode, private bus: EventBus, private gate: () => boolean) {}
+  /**
+   * @param gate          pointer lock may be captured now (calibration, wall setup, play)
+   * @param actOnFirstClick  the click that captures the mouse should also act (true only while playing)
+   */
+  constructor(
+    private mode: FallbackMode,
+    private bus: EventBus,
+    private gate: () => boolean,
+    private actOnFirstClick: () => boolean,
+  ) {}
 
   async start(): Promise<void> {
     this.active = true;
@@ -37,7 +46,10 @@ export class DesktopFallback {
     await this.startCamera();
     this.simBg.style.display = this.cameraOk ? 'none' : 'block';
     this.video.style.display = this.cameraOk ? 'block' : 'none';
-    if (this.mode === 'desktop') this.bindDesktop();
+    if (this.mode === 'desktop') {
+      document.body.classList.add('desktop-mode');
+      this.bindDesktop();
+    }
   }
 
   stop(): void {
@@ -76,6 +88,8 @@ export class DesktopFallback {
       if (e.repeat) return;
       if (k === 'v') this.bus.emit('input:vent', { flick: false });
       if (k === 'q') this.bus.emit('input:swap');
+      if (k === 'z') this.bus.emit('arena:undo');
+      if (k === 'enter') this.bus.emit('input:confirm');
       if (k === ' ') this.bus.emit('input:fire', { down: true });
     });
     document.addEventListener('keyup', (e) => {
@@ -85,7 +99,10 @@ export class DesktopFallback {
     document.addEventListener('mousedown', (e) => {
       if (!this.active || onUi(e.target)) return;
       if (!document.pointerLockElement && this.gate()) {
-        void document.body.requestPointerLock?.();
+        Promise.resolve(document.body.requestPointerLock?.()).catch(() => {
+          /* not granted (embedded pane, iframe, or user denied): buttons still work */
+        });
+        if (!this.actOnFirstClick()) return; // first click only captures the mouse during setup
       }
       if (e.button === 0) this.bus.emit('input:fire', { down: true });
       if (e.button === 2) this.bus.emit('input:aim', { down: true });

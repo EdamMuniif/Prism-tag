@@ -49,6 +49,14 @@
   The model is fetched at runtime from storage.googleapis.com (needs internet on the device); it is not committed.
 - Measured: ~1,100 triangles, 58 draw calls with 6 drones + 3 walls + bolts (budget 4,000).
 
+- Desktop controls now work through setup: click once to capture the mouse (Esc frees it); LMB/Enter locks origin, LMB places a wall,
+  Z undoes, Enter starts waves / restarts. The pointer-lock request itself is verified to fire; actual mouse-look could not be
+  verified because the dev pane refuses pointer lock (WrongDocumentError), so check it in real Chrome.
+- PRISM-X ricochet off a placed wall killed a drone on the reflected path (1 ricochet, 1 target hit, 70 dmg).
+- Tuning knobs to check in a real room: drones spawn 6-8.5 m from the origin (`DroneManager.spawn`), walls can be placed up to 6 m away
+  (`MAX_PLACE_DIST`); in a small room both can end up behind real walls.
+- MediaPipe `detectForVideo` runs synchronously in the render loop; possible frame hitches on iPhone (unmeasured).
+
 ### Phase 2 NOT verified / known gaps
 - **Body detection does not work inside an immersive-ar session**: WebXR does not give the page the camera as a video. It works in desktop webcam and iPhone camera modes only.
   AR support needs the `camera-access` feature + GPU readback (not implemented; deliberately not added to the verified AR path).
