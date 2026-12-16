@@ -109,5 +109,22 @@ Bugs found by testing and fixed: host-originated messages had no sender id (kill
 - Calibration assist: degree ticks every 15 deg around the hex, a long green dotted ray along arena forward, big HEADING readout. Align the ray with a real wall/door edge
   on EVERY phone (and stand on the same floor spot): that is the only shared reference, there is no magnetometer/compass in WebXR. +/-3 deg is a target, NOT measured.
 
-## Next: Phase 6 wiring (progression modules written by a helper: `core/Progression.ts`, `ui/HoloBanner.ts`, `ui/ArmoryOverlay.ts`, not wired yet), then Phase 7.
-(old next step) test Phases 1-5 on two phones on a home/hotspot network.
+## >>> PICKUP POINT (read this first in the next run) <<<
+State: Phases 1-5 are committed and pushed (verified on desktop only). Nothing has run on a real phone.
+In the working tree / repo but NOT wired into the game yet:
+- Phase 6 modules written by a helper agent and typechecked (not rendered/tested in a browser): `src/core/Progression.ts` (profile, ranks Initiate/Striker/Prism Ace,
+  cosmetics catalog, recordMatch), `src/ui/HoloBanner.ts` + `holo.css` (elimination banner with crest + dissolve), `src/ui/ArmoryOverlay.ts` + `armory.css` (armory + post-match summary).
+- Phase 7 files written by a helper agent: `README.md`, `vercel.json` (not deployed; user declined hosting for now). README does not yet describe Phases 4-5.
+TODO, in order:
+1. Phase 6 wiring in `src/main.ts`: `new Progression()`, `HoloBanner`, `ArmoryOverlay`; ARMORY button in the lobby (`LobbyOverlay`); count shots fired / shots hit / tags / bank-shot tags
+   (needs `TracerSystem` to expose `lastHitBounces`); call `recordMatch` at solo game over and multiplayer match over, then `armory.showSummary(summary)`;
+   apply equipped colorway to the blaster core + own bolts (default Cyber Cyan = keep native weapon colours); send each player's equipped cosmetics in HELLO/ROSTER
+   (`PlayerInfo.cos`) so the VICTIM sees the KILLER's crest + dissolve in `HoloBanner` when tagged (replace the plain `hud.banner('TAGGED BY ...')`).
+2. Phase 7: recovery overlays (WebXR unsupported -> offer iOS/desktop; camera permission denied; low-light tracking warning; WebRTC peer reconnect), battery guardrails
+   (pause MediaPipe in LOBBY/GAMEOVER - `pose.update(..., active)` already only runs in PLAYING; cap DPR at 2 - done), update README for Phases 4-5, final build.
+3. A read-only bug review of Phases 1-4 was delegated; if its findings did not reach this session, re-run a review of `src/main.ts`, `src/net/*`, `src/xr/XRSessionManager.ts`.
+4. Phone test (TEST_ON_PHONE.md): Android AR, two phones, hotspot or home Wi-Fi (company Wi-Fi blocks phone-to-PC and may block WebRTC).
+Rules: user wants short replies, no commits without being asked EXCEPT they asked for every update to be pushed; commits must use `--no-gpg-sign` (their signing key path is missing);
+never commit `refs/` (third-party screenshots), never commit secrets.
+
+(older) Next step before this pickup point: test Phases 1-5 on two phones on a home/hotspot network.
