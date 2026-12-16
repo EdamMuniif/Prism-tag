@@ -12,6 +12,8 @@ export type FallbackMode = 'desktop' | 'ios';
  */
 export class DesktopFallback {
   yaw = 0;
+  /** Cryo Vent pad speed boost (desktop only: in AR you walk at your own speed) */
+  speedMult = 1;
   pitch = 0;
   readonly position = new THREE.Vector3(0, DESKTOP_EYE_HEIGHT, 0);
   cameraOk = false;
@@ -170,7 +172,7 @@ export class DesktopFallback {
   /** Drive the three.js camera. Call every frame when not in XR. */
   update(dt: number, camera: THREE.Camera): void {
     if (this.mode === 'desktop') {
-      const sp = 2.2 * dt;
+      const sp = 2.2 * this.speedMult * dt;
       const fx = -Math.sin(this.yaw);
       const fz = -Math.cos(this.yaw);
       let mx = 0;

@@ -15,7 +15,7 @@ interface Model {
   core: THREE.MeshBasicMaterial;
   ventGlow: THREE.MeshBasicMaterial;
   muzzle: THREE.Object3D;
-  ring?: THREE.Mesh;
+  rings?: THREE.Mesh[];
 }
 
 const VM_DEPTH = 0.5; // metres in front of the camera
@@ -40,7 +40,7 @@ export class BlasterViewmodel {
   private adsPos = new THREE.Vector3();
 
   constructor(private camera: THREE.PerspectiveCamera) {
-    this.models.push(this.buildPulse7(), this.buildPrismX());
+    this.models.push(this.buildPulse7(), this.buildPrismX(), this.buildVoltArc(), this.buildRail9());
     for (const m of this.models) {
       m.group.visible = false;
       this.root.add(m.group);
@@ -161,7 +161,56 @@ export class BlasterViewmodel {
     const muzzle = new THREE.Object3D();
     muzzle.position.set(0, 0.005, -len / 2 - 0.18);
     base.group.add(muzzle);
-    return { ...base, muzzle, ring };
+    return { ...base, muzzle, rings: [ring] };
+  }
+
+  private buildVoltArc(): Model {
+    const len = 0.26;
+    const base = this.buildCommon(COLORS.lime, len, 3);
+    const barrel = new THREE.Mesh(new THREE.CylinderGeometry(0.026, 0.03, 0.12, 8), this.ceramic(0x0e1522));
+    barrel.rotation.x = Math.PI / 2;
+    barrel.position.set(0, 0.005, -len / 2 - 0.05);
+    base.group.add(barrel);
+    const rings: THREE.Mesh[] = [];
+    for (let i = 0; i < 3; i++) {
+      const r = new THREE.Mesh(new THREE.TorusGeometry(0.038, 0.006, 5, 14), new THREE.MeshBasicMaterial({ color: COLORS.lime }));
+      r.position.set(0, 0.005, -len / 2 - 0.02 - i * 0.05);
+      base.group.add(r);
+      rings.push(r);
+    }
+    const muzzle = new THREE.Object3D();
+    muzzle.position.set(0, 0.005, -len / 2 - 0.2);
+    base.group.add(muzzle);
+    return { ...base, muzzle, rings };
+  }
+
+  private buildRail9(): Model {
+    const len = 0.36;
+    const col = 0xb070ff;
+    const base = this.buildCommon(col, len, 3);
+    const barrel = new THREE.Mesh(new THREE.CylinderGeometry(0.011, 0.014, 0.44, 8), this.ceramic(0x0e1522));
+    barrel.rotation.x = Math.PI / 2;
+    barrel.position.set(0, 0.012, -len / 2 - 0.2);
+    base.group.add(barrel);
+    // holographic zoom sight on top
+    const scope = new THREE.Mesh(new THREE.CylinderGeometry(0.022, 0.022, 0.16, 10), this.ceramic(0x1c2740));
+    scope.rotation.x = Math.PI / 2;
+    scope.position.set(0, 0.075, -0.02);
+    const lens = new THREE.Mesh(new THREE.CircleGeometry(0.019, 12), new THREE.MeshBasicMaterial({ color: col, transparent: true, opacity: 0.7, blending: THREE.AdditiveBlending }));
+    lens.position.set(0, 0.075, -0.1);
+    lens.rotation.y = Math.PI;
+    base.group.add(scope, lens);
+    const rings: THREE.Mesh[] = [];
+    for (const z of [-0.2, -0.32]) {
+      const r = new THREE.Mesh(new THREE.TorusGeometry(0.03, 0.005, 5, 14), new THREE.MeshBasicMaterial({ color: col }));
+      r.position.set(0, 0.012, z - len / 2 + 0.1);
+      base.group.add(r);
+      rings.push(r);
+    }
+    const muzzle = new THREE.Object3D();
+    muzzle.position.set(0, 0.012, -len / 2 - 0.42);
+    base.group.add(muzzle);
+    return { ...base, muzzle, rings };
   }
 
   // ---------- control ----------
@@ -207,7 +256,7 @@ export class BlasterViewmodel {
   }
 
   // ---------- per-frame ----------
-  update(dt: number, heat: number, venting: boolean, ventProgress: number): void {
+  update(dt: number, heat: number, venting: boolean, ventProgress: number, charge = 0): void {
     this.time += dt;
     const h = Math.min(1, heat / HEAT_MAX);
     const spec = WEAPONS[this.current];
@@ -230,9 +279,12 @@ export class BlasterViewmodel {
     // core color shifts weapon colour -> hot as heat rises
     m.core.color.setHex(spec.color).lerp(this.tmpCol.setHex(COLORS.hot), Math.min(1, h * 1.1));
     m.ventGlow.opacity = Math.min(0.9, h * 0.9 + ventOpen * 0.3);
-    if (m.ring) {
-      m.ring.rotation.z += dt * (2 + h * 8);
-      m.ring.scale.setScalar(1 + this.recoil * 0.12);
+    if (m.rings) {
+      const spin = 2 + h * 8 + charge * 22;
+      m.rings.forEach((r, i) => {
+        r.rotation.z += dt * spin * (i % 2 ? -1 : 1);
+        r.scale.setScalar(1 + this.recoil * 0.12 + charge * 0.25);
+      });
     }
 
     // Frustum-relative placement so the blaster stays on screen on tall portrait phones too.

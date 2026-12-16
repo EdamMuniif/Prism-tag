@@ -1,6 +1,6 @@
 # PICKUP NOTES
 
-## Status: Phases 1-3 DONE (verified on desktop only; nothing tested on a real phone yet)
+## Status: Phases 1-4 DONE (verified on desktop only; nothing tested on a real phone yet)
 - `npm run build` passes (tsc strict + vite build).
 - Verified in desktop sim (`?desktop=1`): calibration hex, origin lock, HUD, PULSE-7 3-round burst,
   PRISM-X ricochet off the test wall, heat build, overheat lock-out, vent, fins/core heat glow.
@@ -11,7 +11,7 @@
 ## Run
 - Phone on LAN (HTTPS, accept the self-signed cert): `npm run dev` -> https://<PC-IP>:5173
 - PC localhost, plain HTTP: `npm run dev:local` -> http://localhost:5174/?desktop=1&testwall=1
-- `?testwall=1` adds one angled test wall after LOCK so PRISM-X ricochet is visible (Phase 2 replaces it).
+- `?testwall=1` pre-places one angled wall (dev aid; normally you place walls in ARENA_SETUP).
 - Desktop controls: click canvas = mouse-look; LMB/Space fire, RMB aim, V vent, Q swap, WASD move.
 - Dev only: `window.__prism` exposes game/weapons/tracer/bus for console testing.
 
@@ -20,7 +20,6 @@
 - Muzzle flash + vent puff live in BlasterViewmodel (camera-space), impact sparks in TracerSystem.
 - Floor impacts (arena-local y=0) spark but never ricochet; only cover walls ricochet.
 - Viewmodel pose is frustum-relative so it stays on screen on portrait phones.
-- HP bar is display-only until damage exists (Phase 2/3).
 - Specs renamed to `CLAUDE.md` / `PHASES.md` so Claude Code auto-loads them.
 
 ## Update: landscape-first (user decision, based on refs/ = Light Wars AR screenshots, all landscape)
@@ -88,4 +87,18 @@ Bugs found by testing and fixed: host-originated messages had no sender id (kill
 - A full squad (6) run; 4+ avatars triangle count (estimated ~2,000 total, not measured); reconnect after a dropped connection (Phase 7).
 - Unreliable channel behaviour under real packet loss.
 
-## Next: test Phases 1-3 on two phones on a home/hotspot network, then Phase 4 (supply pads, full arsenal, gadgets).
+## Phase 4 (done, desktop verified)
+- Four blasters (`weapons/WeaponCatalog.ts`): PULSE-7 burst, PRISM-X ricochet, VOLT-ARC (hold-to-fire, 9 m range, chains to 2 more targets within 3 m at 60%,
+  eats shield at 2x), RAIL-9 (hold to charge 1.1 s, release to fire; 0.3-1.0x of 150 dmg; taps under 20% charge cancel; 2.2x zoom).
+- Loadout = primary + secondary picked in the lobby (saved in localStorage `prism.loadout`), swap with the weapon chip, Q, or a TWO-FINGER TAP on empty screen
+  (ignored when either finger is on a control). Equal Stats uses `equalDamage` per weapon (VOLT-ARC 8/tick, others 30).
+- Shield: `GameState.shield` (max 150, overshield expires after 20 s); the regenerating visor shield is still Phase 5.
+- `combat/PickupSystem.ts`: 3 pads (Cryo Vent / Prism Overshield / Overdrive Core) at 2.2 m around the origin, deterministic from the wall list, claim within 1 m,
+  25 s cooldown (network `PAD` message syncs it), 8 s warm-up at match start (a pad was claimed at start because the player stood on it).
+  Cryo = zero heat + 1.5x walk speed for 6 s (speed boost is DESKTOP ONLY; in AR you walk at your own speed). Overdrive = 8 s of half cooldowns / 0.6x heat.
+- Gadget (one per match, chosen in the lobby): Cryo Pulse (purge heat + 60 shield) or Prism Flash-Orb (lobbed grenade, 1.6 s fuse, 4.5 m blind radius, cover blocks it;
+  stuns drones 3.5 s, whites out enemy screens 2.5 s via `FLASH` message; no flashing teammates).
+- Verified: loadout save + swap, two-finger swap (synthetic touches), VOLT-ARC chain/range/shred, RAIL-9 charge/cancel/damage/zoom (fov 70 -> 35), pads, orb stun,
+  overshield absorb. NOT verified: pad claim / flash across two devices, real touch hardware, RAIL-9 scope look in AR (passthrough cannot zoom: only the holo sight shows).
+
+## Next: test Phases 1-4 on two phones on a home/hotspot network, then Phase 5 (diegetic telemetry, regenerating shield, calibration assist).

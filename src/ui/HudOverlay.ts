@@ -60,12 +60,12 @@ export class HudOverlay {
   private soundOn = true;
   private flickOn = true;
 
-  constructor(root: HTMLElement, private bus: EventBus) {
+  constructor(private root: HTMLElement, private bus: EventBus) {
     root.innerHTML = this.template();
     for (const id of [
       'start', 'startCard', 'calib', 'calibStatus', 'lockBtn', 'hud', 'reticle', 'hpfill', 'heatfill',
       'heatwrap', 'aimbtn', 'firebtn', 'wchip', 'pausebtn', 'statusline', 'toast', 'pause', 'resume',
-      'recenter', 'reset', 'hpnum', 'brackets', 'dmg', 'setup', 'undoBtn', 'placeBtn', 'startBtn', 'gameover', 'goWave', 'goBest', 'againBtn', 'rebuildBtn', 'compass', 'waveinfo', 'banner', 'goTitle', 'scoreline', 'soundBtn', 'flickBtn', 'startNote', 'startErr',
+      'recenter', 'reset', 'hpnum', 'brackets', 'dmg', 'setup', 'undoBtn', 'placeBtn', 'startBtn', 'gameover', 'goWave', 'goBest', 'againBtn', 'rebuildBtn', 'compass', 'waveinfo', 'banner', 'goTitle', 'scoreline', 'shfill', 'gadgetbtn', 'scope', 'scopeTxt', 'blind', 'soundBtn', 'flickBtn', 'startNote', 'startErr',
     ]) {
       this.el[id] = root.querySelector('#' + id) as HTMLElement;
     }
@@ -96,6 +96,7 @@ export class HudOverlay {
 
     <div id="brackets" class="passive"></div>
     <div id="dmg" class="passive"></div>
+    <div id="blind" class="passive"></div>
 
     <div id="setup" class="hidden">
       <div class="info panel">
@@ -127,10 +128,12 @@ export class HudOverlay {
       <div id="banner" class="passive"></div>
       <div id="statusline" class="passive"></div>
       <div id="reticle" class="reticle"></div>
-      <div id="hpwrap" class="passive"><div class="num" id="hpnum">350</div><div class="bar" id="hpbar"><i id="hpfill"></i></div><div class="cap">HP</div></div>
+      <div id="hpwrap" class="passive"><div class="num" id="hpnum">350</div><div class="barpair"><div class="bar" id="hpbar"><i id="hpfill"></i></div><div class="bar thin" id="shbar"><i id="shfill"></i></div></div><div class="cap">HP</div></div>
       <div id="heatwrap" class="hud-ctl combat" title="Tap to vent"><div class="bar" id="heatbar"><i id="heatfill"></i></div><div class="cap">VENT</div></div>
       <div id="aimbtn" class="round hud-ctl combat">AIM</div>
       <div id="firebtn" class="round hud-ctl combat">FIRE</div>
+      <div id="gadgetbtn" class="round hud-ctl combat">GADGET</div>
+      <div id="scope" class="passive hidden"><div class="ring"></div><div class="tick h"></div><div class="tick v"></div><b id="scopeTxt">2.2×</b></div>
       <button id="wchip" class="hud-ctl combat"></button>
       <button id="pausebtn" class="btn hud-ctl" aria-label="Pause">II</button>
       <div id="toast" class="panel"></div>
@@ -175,6 +178,23 @@ export class HudOverlay {
       b.emit('input:vent', { flick: false });
     });
     this.el.wchip.addEventListener('click', () => b.emit('input:swap'));
+    this.el.gadgetbtn.addEventListener('pointerdown', (e) => {
+      e.preventDefault();
+      b.emit('input:gadget');
+    });
+    // two-finger tap anywhere that is not a control = quick-swap
+    let lastSwap = 0;
+    this.root.addEventListener(
+      'touchstart',
+      (e: TouchEvent) => {
+        if (e.touches.length !== 2) return;
+        const onCtl = [...e.touches].some((t) => (t.target as HTMLElement | null)?.closest?.('.hud-ctl, .panel'));
+        if (onCtl || performance.now() - lastSwap < 400) return;
+        lastSwap = performance.now();
+        b.emit('input:swap');
+      },
+      { passive: true },
+    );
     this.el.lockBtn.addEventListener('click', () => b.emit('ui:lock'));
     this.el.pausebtn.addEventListener('click', () => this.setPaused(true));
     this.el.placeBtn.addEventListener('click', () => b.emit('arena:place'));
@@ -264,7 +284,7 @@ export class HudOverlay {
     this.el.firebtn.style.borderColor = hex(spec.color);
   }
 
-  update(hp: number, maxHp: number, heat: number, overheated: boolean, ads: number): void {
+  update(hp: number, maxHp: number, heat: number, overheated: boolean, ads: number, shield = 0, maxShield = 150, charge = 0): void {
     const h = Math.round((heat / HEAT_MAX) * 100);
     if (h !== this.lastHeat) {
       this.lastHeat = h;
@@ -278,6 +298,9 @@ export class HudOverlay {
       this.el.hpnum.textContent = String(Math.round(hp));
     }
     this.el.reticle.classList.toggle('ads', ads > 0.5);
+    this.el.shfill.style.height = Math.round((shield / maxShield) * 100) + '%';
+    this.el.firebtn.classList.toggle('charging', charge > 0.01);
+    if (charge > 0.01) this.el.firebtn.style.setProperty('--charge', Math.round(charge * 360) + 'deg');
   }
 
   toast(text: string): void {
@@ -387,5 +410,25 @@ export class HudOverlay {
       c.classList.toggle('hot', it.urgency > 0.7);
       c.classList.toggle('behind', Math.abs(it.rel) > 2.4);
     }
+  }
+
+  // ---------- Phase 4 ----------
+  setGadget(label: string, ready: boolean): void {
+    this.el.gadgetbtn.textContent = ready ? label : 'USED';
+    this.el.gadgetbtn.classList.toggle('spent', !ready);
+  }
+
+  setScope(on: boolean, text: string): void {
+    this.el.scope.classList.toggle('hidden', !on);
+    if (on) this.el.scopeTxt.textContent = text;
+  }
+
+  /** Prism Flash-Orb hit: white-out that fades over `seconds`. */
+  flashBlind(seconds: number): void {
+    const b = this.el.blind;
+    b.style.setProperty('--blind', seconds + 's');
+    b.classList.remove('on');
+    void b.offsetWidth;
+    b.classList.add('on');
   }
 }

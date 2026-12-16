@@ -20,7 +20,9 @@ export type NetMsg =
   | { t: 'GO' }
   | { t: 'POSE'; p: V3; yaw: number; alive: boolean; from?: string }
   | { t: 'SHOT'; w: string; o: V3; d: V3; from?: string }
-  | { t: 'HIT'; to: string; dmg: number; from?: string }
+  | { t: 'HIT'; to: string; dmg: number; shred?: boolean; from?: string }
+  | { t: 'PAD'; i: number; from?: string }
+  | { t: 'FLASH'; p: V3; from?: string }
   | { t: 'TAGGED'; by: string }
   | { t: 'SCORE'; scores: Record<string, number>; teams: [number, number] }
   | { t: 'END'; winner: string; scores: Record<string, number>; teams: [number, number] }

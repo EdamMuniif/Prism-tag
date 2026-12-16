@@ -65,7 +65,14 @@ export class SynthAudio {
   }
 
   shot(weaponId: string): void {
-    if (weaponId === 'PRISM-X') {
+    if (weaponId === 'VOLT-ARC') {
+      this.osc('sawtooth', 1400 + Math.random() * 400, 500, 0.06, 0.07);
+      this.noise(0.04, 0.05, 6000, 2500);
+    } else if (weaponId === 'RAIL-9') {
+      this.osc('sawtooth', 180, 40, 0.5, 0.26);
+      this.osc('sine', 2200, 200, 0.3, 0.12);
+      this.noise(0.18, 0.15, 5000, 400);
+    } else if (weaponId === 'PRISM-X') {
       this.osc('sawtooth', 620, 90, 0.28, 0.22);
       this.osc('sine', 1400, 300, 0.2, 0.12);
       this.noise(0.08, 0.1, 3000, 1200);
@@ -150,5 +157,10 @@ export class SynthAudio {
   gameOver(): void {
     this.osc('sawtooth', 300, 40, 1.0, 0.2);
     this.noise(0.9, 0.12, 1200, 100, 1);
+  }
+
+  flash(): void {
+    this.osc('sine', 3200, 800, 0.5, 0.12);
+    this.noise(0.35, 0.2, 7000, 800, 0.7);
   }
 }

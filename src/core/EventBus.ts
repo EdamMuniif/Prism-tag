@@ -4,7 +4,7 @@ import type { MatchState } from './GameState';
 export interface Events {
   'state': { from: MatchState; to: MatchState };
   'weapon': { id: string; index: number };
-  'shot': { weaponId: string; shotIndex: number };
+  'shot': { weaponId: string; shotIndex: number; charge: number };
   'overheat': undefined;
   'vent': { flick: boolean };
   'origin:locked': { x: number; y: number; z: number; yaw: number };
@@ -13,6 +13,8 @@ export interface Events {
   'input:aim': { down: boolean };
   'input:vent': { flick: boolean };
   'input:swap': undefined;
+  'input:gadget': undefined;
+  'lobby:loadout': { primary: number; secondary: number; gadget: 'cryo' | 'orb' };
   'input:confirm': undefined;
   'ui:lock': undefined;
   'ui:recenter': undefined;

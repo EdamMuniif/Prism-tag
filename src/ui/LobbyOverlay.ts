@@ -1,5 +1,6 @@
 import type { EventBus } from '../core/EventBus';
 import type { MatchMode, PlayerInfo } from '../net/Transport';
+import { WEAPONS } from '../weapons/WeaponCatalog';
 
 export interface LobbyView {
   mode: MatchMode;
@@ -34,6 +35,11 @@ export class LobbyOverlay {
           <div class="lleft">
             <div class="lcode hidden" id="lCodeBox"><span class="cap">ROOM</span><b id="lCode"></b></div>
             <div class="lslots" id="lSlots"></div>
+            <div class="lload">
+              <label>PRIMARY<select id="lPri"></select></label>
+              <label>SECONDARY<select id="lSec"></select></label>
+              <label>GADGET<select id="lGad"><option value="cryo">CRYO PULSE</option><option value="orb">FLASH-ORB</option></select></label>
+            </div>
           </div>
           <div class="lright">
             <div id="lIdle" class="lgrid">
@@ -63,10 +69,33 @@ export class LobbyOverlay {
     q('lEqual').addEventListener('click', () => this.bus.emit('lobby:equal', { on: q('lEqual').textContent === 'OFF' }));
     q('lStart').addEventListener('click', () => this.bus.emit('lobby:start'));
     q('lLeave').addEventListener('click', () => this.bus.emit('lobby:leave'));
+    for (const id of ['lPri', 'lSec']) {
+      const sel = q<HTMLSelectElement>(id);
+      WEAPONS.forEach((w, i) => sel.add(new Option(w.id, String(i))));
+    }
+    q<HTMLSelectElement>('lSec').value = '1';
+    for (const id of ['lPri', 'lSec', 'lGad']) {
+      q(id).addEventListener('change', () => this.emitLoadout());
+    }
     q<HTMLInputElement>('lJoinIn').addEventListener('input', (e) => {
       const el = e.target as HTMLInputElement;
       el.value = el.value.toUpperCase().replace(/[^A-Z0-9]/g, '');
     });
+  }
+
+  private emitLoadout(): void {
+    const g = this.q<HTMLSelectElement>('lGad').value as 'cryo' | 'orb';
+    this.bus.emit('lobby:loadout', {
+      primary: Number(this.q<HTMLSelectElement>('lPri').value),
+      secondary: Number(this.q<HTMLSelectElement>('lSec').value),
+      gadget: g,
+    });
+  }
+
+  setLoadout(primary: number, secondary: number, gadget: 'cryo' | 'orb'): void {
+    this.q<HTMLSelectElement>('lPri').value = String(primary);
+    this.q<HTMLSelectElement>('lSec').value = String(secondary);
+    this.q<HTMLSelectElement>('lGad').value = gadget;
   }
 
   private q<T extends HTMLElement>(id: string): T {

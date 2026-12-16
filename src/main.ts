@@ -10,6 +10,9 @@ import { TracerSystem } from './weapons/TracerSystem';
 import { ArenaBuilder } from './xr/ArenaBuilder';
 import { DroneManager } from './combat/DroneManager';
 import { PoseHitDetector } from './combat/PoseHitDetector';
+import { PickupSystem, type PadDef } from './combat/PickupSystem';
+import { FLASH_RADIUS, GadgetSystem } from './combat/GadgetSystem';
+import { raycastObstacles } from './weapons/TracerSystem';
 import { RoomClient, normalizeCode, TARGET_TAGS } from './net/RoomClient';
 import { RemoteAvatars } from './net/SyncInterpolator';
 import type { MatchMode } from './net/Transport';
@@ -53,7 +56,25 @@ const drones = new DroneManager(origin.arenaRoot, tracer, bus);
 const pose = new PoseHitDetector(hud.bracketsEl);
 const lobby = new LobbyOverlay(overlayEl, bus);
 const room = new RoomClient(() => arena.walls, params.get('net') === 'local');
-const avatars = new RemoteAvatars(origin.arenaRoot, tracer, (id, dmg) => room.sendHit(id, dmg));
+const avatars = new RemoteAvatars(origin.arenaRoot, tracer, (id, dmg, shred) => room.sendHit(id, dmg, shred));
+const pickups = new PickupSystem(origin.arenaRoot);
+const gadget = new GadgetSystem(origin.arenaRoot, tracer.obstacles);
+
+// ---------- loadout (saved on this device) ----------
+type GadgetKind = 'cryo' | 'orb';
+const LOADOUT_KEY = 'prism.loadout';
+let loadoutCfg: { primary: number; secondary: number; gadget: GadgetKind } = { primary: 0, secondary: 1, gadget: 'cryo' };
+try {
+  const saved = JSON.parse(localStorage.getItem(LOADOUT_KEY) ?? 'null');
+  if (saved && WEAPONS[saved.primary] && WEAPONS[saved.secondary]) loadoutCfg = { ...loadoutCfg, ...saved };
+} catch {
+  /* storage unavailable */
+}
+lobby.setLoadout(loadoutCfg.primary, loadoutCfg.secondary, loadoutCfg.gadget);
+let gadgetReady = true;
+let boostT = 0;
+const GADGET_LABEL: Record<GadgetKind, string> = { cryo: 'CRYO PULSE', orb: 'FLASH-ORB' };
+const BASE_FOV = xr.camera.fov;
 let fallback: DesktopFallback | null = null;
 let multi = false; // current run is a multiplayer match
 let lobbyMode: MatchMode = 'solo';
@@ -61,7 +82,6 @@ let lobbyStatus = '';
 let lastHitBy = '';
 let respawnTimer = 0;
 let poseAcc = 0;
-const EQUAL_DAMAGE = 30;
 const RESPAWN_S = 4;
 
 tracer.onRicochet = () => audio.ricochet();
@@ -83,12 +103,17 @@ const tmpMuzzle = new THREE.Vector3();
 const tmpCam = new THREE.Vector3();
 const tmpDir = new THREE.Vector3();
 const tmpTarget = new THREE.Vector3();
+const tmpQ = new THREE.Quaternion();
 
 const eyeLocal = new THREE.Vector3();
 const tmpW = new THREE.Vector3();
 
 /** Full teardown of a run (drones, bolts, walls stay unless `walls`). */
 function stopRun(walls: boolean): void {
+  pickups.clear();
+  gadget.clear();
+  boostT = 0;
+  if (fallback) fallback.speedMult = 1;
   drones.reset();
   tracer.clear();
   weapons.reset();
@@ -104,7 +129,11 @@ function stopRun(walls: boolean): void {
 function beginPlay(): void {
   stopRun(false);
   arena.setActive(false);
-  tracer.damageOverride = multi && room.equal ? EQUAL_DAMAGE : null;
+  tracer.equalStats = multi && room.equal;
+  weapons.setLoadout(loadoutCfg.primary, loadoutCfg.secondary);
+  gadgetReady = true;
+  hud.setGadget(GADGET_LABEL[loadoutCfg.gadget], true);
+  pickups.build(tracer.obstacles);
   game.set('PLAYING');
   if (fallback?.cameraOk) void pose.init(document.getElementById('cam') as HTMLVideoElement);
 }
@@ -148,7 +177,7 @@ function leaveToLobby(): void {
   room.leave();
   avatars.clear();
   stopRun(true);
-  tracer.damageOverride = null;
+  tracer.equalStats = false;
   origin.unlock();
   multi = false;
   hud.setSetupRole('owner');
@@ -182,10 +211,10 @@ room.ev.onShot = (_id, m) => {
   tracer.fireLocal(spec, new THREE.Vector3(...m.o), new THREE.Vector3(...m.d), true);
   audio.shot(spec.id);
 };
-room.ev.onHit = (from, dmg) => {
+room.ev.onHit = (from, dmg, shred) => {
   if (game.state !== 'PLAYING') return;
   lastHitBy = from;
-  game.damage(dmg);
+  game.damage(dmg, shred);
 };
 room.ev.onScore = () => hud.setScoreLine(scoreText());
 room.ev.onEnd = (winner) => {
@@ -211,6 +240,70 @@ room.ev.onKicked = (reason) => {
   lobbyStatus = reason;
   renderLobby();
 };
+
+function applyPad(def: PadDef): void {
+  audio.pickup();
+  hud.toast(def.label);
+  if (def.type === 'cryo') {
+    weapons.purge();
+    if (fallback) {
+      fallback.speedMult = 1.5; // desktop only; in AR you move at your own speed
+      boostT = 6;
+    }
+  } else if (def.type === 'overshield') game.addShield(150, 20);
+  else weapons.overdrive(8);
+}
+pickups.onClaim = (i, def) => {
+  applyPad(def);
+  if (multi) room.sendPad(i);
+};
+room.ev.onPad = (i) => pickups.markClaimed(i);
+
+bus.on('input:gadget', () => {
+  if (!game.isCombatActive || !gadgetReady) return;
+  gadgetReady = false;
+  hud.setGadget(GADGET_LABEL[loadoutCfg.gadget], false);
+  if (loadoutCfg.gadget === 'cryo') {
+    weapons.purge();
+    game.addShield(60, 12);
+    audio.pickup();
+    hud.toast('CRYO PULSE // HEAT PURGED + SHIELD');
+  } else {
+    xr.camera.getWorldDirection(tmpDir);
+    origin.arenaRoot.getWorldQuaternion(tmpQ).invert();
+    const dirL = tmpDir.clone().applyQuaternion(tmpQ).normalize();
+    gadget.throwOrb(eyeLocal.clone().addScaledVector(dirL, 0.4).add(new THREE.Vector3(0, -0.2, 0)), dirL);
+    audio.swap();
+  }
+});
+gadget.onDetonate = (pos) => {
+  tracer.burst(pos, null, 0xff2a85, 40);
+  tracer.burst(pos, null, 0xffffff, 20);
+  audio.flash();
+  drones.stun(pos, FLASH_RADIUS, 3.5);
+  if (multi) room.sendFlash([pos.x, pos.y, pos.z]);
+};
+room.ev.onFlash = (from, p) => {
+  if (game.state !== 'PLAYING') return;
+  const mine = room.me;
+  const sender = room.players.find((x) => x.id === from);
+  if (room.mode === 'squad' && mine && sender && mine.team === sender.team) return; // no flashing teammates
+  const pos = new THREE.Vector3(...p);
+  const dir = eyeLocal.clone().sub(pos);
+  const dist = dir.length();
+  if (dist > FLASH_RADIUS) return;
+  if (dist > 0.01 && raycastObstacles(tracer.obstacles, pos, dir.divideScalar(dist), dist)) return; // cover blocks the flash
+  hud.flashBlind(2.5);
+  hud.toast('FLASHED');
+};
+bus.on('lobby:loadout', (l) => {
+  loadoutCfg = l;
+  try {
+    localStorage.setItem(LOADOUT_KEY, JSON.stringify(l));
+  } catch {
+    /* storage unavailable */
+  }
+});
 
 bus.on('lobby:mode', ({ mode }) => {
   if (room.role === 'host') room.setMode(mode);
@@ -301,7 +394,7 @@ bus.on('overheat', () => {
   audio.overheat();
   hud.toast('OVERHEATED // VENT');
 });
-bus.on('shot', ({ weaponId }) => {
+bus.on('shot', ({ weaponId, charge }) => {
   const spec = WEAPONS.find((w) => w.id === weaponId)!;
   const cam = xr.camera;
   cam.updateMatrixWorld(true);
@@ -310,7 +403,7 @@ bus.on('shot', ({ weaponId }) => {
   cam.getWorldDirection(tmpDir);
   tmpTarget.copy(tmpCam).addScaledVector(tmpDir, 30);
   tmpDir.copy(tmpTarget).sub(tmpMuzzle).normalize(); // converge on the crosshair
-  const f = tracer.fire(spec, tmpMuzzle, tmpDir);
+  const f = tracer.fire(spec, tmpMuzzle, tmpDir, charge);
   if (multi && f) room.sendShot(weaponId, [f.origin.x, f.origin.y, f.origin.z], [f.dir.x, f.dir.y, f.dir.z]);
   viewmodel.kick(1);
   audio.shot(weaponId);
@@ -511,8 +604,26 @@ xr.run((dt) => {
   }
   if (game.state === 'ARENA_SETUP') arena.updateReticle(xr.camera, xr.isPresenting ? xr.getHit() : null, 0);
 
+  game.tick(dt);
+  if (boostT > 0) {
+    boostT -= dt;
+    if (boostT <= 0 && fallback) fallback.speedMult = 1;
+  }
   weapons.update(dt, game.isCombatActive);
-  viewmodel.update(dt, weapons.heat, weapons.venting, weapons.ventProgress);
+  viewmodel.update(dt, weapons.heat, weapons.venting, weapons.ventProgress, weapons.charge);
+  pickups.update(dt, eyeLocal, game.isCombatActive);
+  gadget.update(dt);
+  // RAIL-9 zoom: real FOV zoom when we render the camera ourselves; AR passthrough cannot zoom, so only the holo sight shows
+  const zoom = weapons.spec.zoom;
+  if (!xr.isPresenting) {
+    const z = 1 + (zoom - 1) * viewmodel.adsAmount;
+    const fov = (2 * Math.atan(Math.tan((BASE_FOV * Math.PI) / 360) / z) * 180) / Math.PI;
+    if (Math.abs(fov - xr.camera.fov) > 0.05) {
+      xr.camera.fov = fov;
+      xr.camera.updateProjectionMatrix();
+    }
+  }
+  hud.setScope(zoom > 1 && viewmodel.adsAmount > 0.5 && game.isCombatActive, `${zoom}×`);
   drones.update(dt, eyeLocal, game.isCombatActive);
   tracer.update(dt);
   pose.update(performance.now(), game.isCombatActive);
@@ -521,7 +632,7 @@ xr.run((dt) => {
     game.state === 'PLAYING' && !multi ? `WAVE ${drones.wave} · ${drones.aliveCount} DRONES · BEST ${drones.best}` : '',
   );
   hud.setScoreLine(scoreText());
-  hud.update(game.hp, game.maxHp, weapons.heat, weapons.overheated, viewmodel.adsAmount);
+  hud.update(game.hp, game.maxHp, weapons.heat, weapons.overheated, viewmodel.adsAmount, game.shield, game.maxShield, weapons.charge);
 });
 
 /** Visor arc: chevrons for drones that are outside the camera's horizontal field of view. */
@@ -553,5 +664,5 @@ function updateCompass(): void {
 void showStart();
 
 if (import.meta.env.DEV) {
-  (window as unknown as Record<string, unknown>).__prism = { game, weapons, tracer, origin, viewmodel, xr, bus, arena, drones, pose, hud, room, avatars, lobby, get fallback() { return fallback; } };
+  (window as unknown as Record<string, unknown>).__prism = { pickups, gadget, game, weapons, tracer, origin, viewmodel, xr, bus, arena, drones, pose, hud, room, avatars, lobby, get fallback() { return fallback; } };
 }

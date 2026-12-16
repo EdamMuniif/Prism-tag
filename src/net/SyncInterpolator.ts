@@ -85,7 +85,7 @@ export class RemoteAvatars {
   constructor(
     private arenaRoot: THREE.Object3D,
     private tracer: TracerSystem,
-    private onHitRemote: (id: string, dmg: number) => void,
+    private onHitRemote: (id: string, dmg: number, shred: boolean) => void,
   ) {
     this.ringGeo.rotateX(Math.PI / 2);
     this.nose.rotateX(-Math.PI / 2);
@@ -142,8 +142,8 @@ export class RemoteAvatars {
     };
     const alive = () => av.visible && av.enemy;
     av.targets = [
-      { center: av.body, radius: 0.4, alive, onHit: (d) => this.onHitRemote(id, d) },
-      { center: av.head, radius: 0.22, alive, onHit: (d) => this.onHitRemote(id, Math.round(d * 1.5)) }, // headshot bonus
+      { center: av.body, radius: 0.4, owner: id, alive, onHit: (d, _p, shred) => this.onHitRemote(id, d, shred) },
+      { center: av.head, radius: 0.22, owner: id, alive, onHit: (d, _p, shred) => this.onHitRemote(id, Math.round(d * 1.5), shred) }, // headshot bonus
     ];
     this.tracer.targets.push(...av.targets);
     this.avatars.set(id, av);

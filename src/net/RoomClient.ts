@@ -29,7 +29,9 @@ export interface RoomEvents {
   onGo?: () => void;
   onPose?: (id: string, m: Extract<NetMsg, { t: 'POSE' }>) => void;
   onShot?: (id: string, m: Extract<NetMsg, { t: 'SHOT' }>) => void;
-  onHit?: (from: string, dmg: number) => void;
+  onHit?: (from: string, dmg: number, shred: boolean) => void;
+  onPad?: (i: number) => void;
+  onFlash?: (from: string, p: [number, number, number]) => void;
   onScore?: () => void;
   onEnd?: (winner: string) => void;
   onPeerLeft?: (id: string) => void;
@@ -187,10 +189,16 @@ export class RoomClient {
   sendShot(w: string, o: [number, number, number], d: [number, number, number]): void {
     this.tr?.send({ t: 'SHOT', w, o, d, ...this.stamp });
   }
-  sendHit(to: string, dmg: number): void {
+  sendHit(to: string, dmg: number, shred = false): void {
     if (to === this.myId) return;
     // the host addresses the victim directly; a guest sends to the host, which forwards to `to`
-    this.tr?.send({ t: 'HIT', to, dmg, ...this.stamp }, this.role === 'host' ? { to } : undefined);
+    this.tr?.send({ t: 'HIT', to, dmg, shred, ...this.stamp }, this.role === 'host' ? { to } : undefined);
+  }
+  sendPad(i: number): void {
+    this.tr?.send({ t: 'PAD', i, ...this.stamp });
+  }
+  sendFlash(p: [number, number, number]): void {
+    this.tr?.send({ t: 'FLASH', p, ...this.stamp });
   }
   sendTagged(by: string): void {
     if (this.role === 'host') this.registerTag(by, 'host');
@@ -266,8 +274,16 @@ export class RoomClient {
         this.relay(from, msg);
         break;
       case 'HIT':
-        if (msg.to === 'host') this.ev.onHit?.(from, msg.dmg);
+        if (msg.to === 'host') this.ev.onHit?.(from, msg.dmg, !!msg.shred);
         else this.tr?.send({ ...msg, from }, { to: msg.to });
+        break;
+      case 'PAD':
+        this.ev.onPad?.(msg.i);
+        this.relay(from, msg);
+        break;
+      case 'FLASH':
+        this.ev.onFlash?.(from, msg.p);
+        this.relay(from, msg);
         break;
       case 'TAGGED':
         this.registerTag(msg.by, from);
@@ -304,7 +320,13 @@ export class RoomClient {
         if (msg.from) this.ev.onShot?.(msg.from, msg);
         break;
       case 'HIT':
-        if (msg.to === this.myId) this.ev.onHit?.(msg.from ?? '', msg.dmg);
+        if (msg.to === this.myId) this.ev.onHit?.(msg.from ?? '', msg.dmg, !!msg.shred);
+        break;
+      case 'PAD':
+        this.ev.onPad?.(msg.i);
+        break;
+      case 'FLASH':
+        if (msg.from) this.ev.onFlash?.(msg.from, msg.p);
         break;
       case 'SCORE':
         this.scores = msg.scores;

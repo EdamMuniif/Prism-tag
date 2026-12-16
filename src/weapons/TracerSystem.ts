@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { BOLT_POOL_SIZE, MAX_RANGE, SPARK_POOL_SIZE } from '../core/GameConfig';
+import { BOLT_POOL_SIZE, SPARK_POOL_SIZE } from '../core/GameConfig';
 import type { WeaponSpec } from './WeaponCatalog';
 import { ParticlePool } from './ParticlePool';
 
@@ -73,8 +73,10 @@ export function raySphere(
 export interface HitTarget {
   center: THREE.Vector3;
   radius: number;
+  /** what the target belongs to (drone / player id): chain arcs never jump to the same owner twice */
+  owner: string;
   alive: () => boolean;
-  onHit: (damage: number, point: THREE.Vector3) => void;
+  onHit: (damage: number, point: THREE.Vector3, shred: boolean) => void;
 }
 
 interface Bolt {
@@ -86,6 +88,10 @@ interface Bolt {
   bounces: number;
   maxBounces: number;
   damage: number;
+  range: number;
+  chain: number;
+  chainRadius: number;
+  shred: boolean;
   remote: boolean; // a teammate's/opponent's bolt: visuals + cover only, hits are decided on the shooter's device
 }
 
@@ -96,8 +102,8 @@ interface Bolt {
 export class TracerSystem {
   readonly obstacles: Obstacle[] = [];
   readonly targets: HitTarget[] = [];
-  /** EQUAL STATS: when set, every player bolt deals this damage regardless of weapon. */
-  damageOverride: number | null = null;
+  /** EQUAL STATS: every bolt deals `spec.equalDamage` regardless of weapon / charge. */
+  equalStats = false;
   private bolts: Bolt[] = [];
   private sparks: ParticlePool;
   private mats = new Map<string, THREE.MeshBasicMaterial>();
@@ -130,6 +136,10 @@ export class TracerSystem {
         bounces: 0,
         maxBounces: 0,
         damage: 0,
+        range: 25,
+        chain: 0,
+        chainRadius: 0,
+        shred: false,
         remote: false,
       });
     }
@@ -153,16 +163,16 @@ export class TracerSystem {
   }
 
   /** originWorld / dirWorld in world space; converted into Arena Local here. Returns the local copies (for networking). */
-  fire(spec: WeaponSpec, originWorld: THREE.Vector3, dirWorld: THREE.Vector3): { origin: THREE.Vector3; dir: THREE.Vector3 } | null {
+  fire(spec: WeaponSpec, originWorld: THREE.Vector3, dirWorld: THREE.Vector3, charge = 1): { origin: THREE.Vector3; dir: THREE.Vector3 } | null {
     this.arenaRoot.updateWorldMatrix(true, false);
     const origin = this.arenaRoot.worldToLocal(originWorld.clone());
     this.arenaRoot.getWorldQuaternion(this.tmpQ).invert();
     const dir = dirWorld.clone().applyQuaternion(this.tmpQ).normalize();
-    return this.fireLocal(spec, origin, dir, false) ? { origin, dir } : null;
+    return this.fireLocal(spec, origin, dir, false, charge) ? { origin, dir } : null;
   }
 
   /** Already in Arena Local space. `remote` bolts never damage anything on this device. */
-  fireLocal(spec: WeaponSpec, origin: THREE.Vector3, dir: THREE.Vector3, remote: boolean): boolean {
+  fireLocal(spec: WeaponSpec, origin: THREE.Vector3, dir: THREE.Vector3, remote: boolean, charge = 1): boolean {
     const b = this.bolts.find((x) => !x.active);
     if (!b) return false;
     b.active = true;
@@ -172,7 +182,12 @@ export class TracerSystem {
     b.travelled = 0;
     b.bounces = 0;
     b.maxBounces = spec.maxBounces;
-    b.damage = this.damageOverride ?? spec.damage;
+    const scale = spec.mode === 'charge' ? 0.3 + 0.7 * charge : 1;
+    b.damage = this.equalStats ? spec.equalDamage : spec.damage * scale;
+    b.range = spec.range;
+    b.chain = spec.chain;
+    b.chainRadius = spec.chainRadius;
+    b.shred = spec.shred;
     b.mesh.material = this.matFor(spec);
     b.mesh.scale.set(spec.boltRadius, spec.boltRadius, spec.boltLength);
     b.mesh.position.copy(origin);
@@ -212,8 +227,9 @@ export class TracerSystem {
         const hp = this.tmpC.copy(p0).addScaledVector(b.dir, tgtT);
         this.burst(hp, null, color, 10);
         this.kill(b);
-        tgt.onHit(b.damage, hp);
+        tgt.onHit(b.damage, hp, b.shred);
         this.onTargetHit?.();
+        if (b.chain > 0) this.chainFrom(tgt, b, color);
         continue;
       }
 
@@ -251,9 +267,33 @@ export class TracerSystem {
       // 4) advance / range limit
       p0.copy(p1);
       b.travelled += step;
-      if (b.travelled >= MAX_RANGE) this.kill(b);
+      if (b.travelled >= b.range) this.kill(b);
     }
     this.sparks.update(dt);
+  }
+
+  /** VOLT-ARC: the discharge jumps to up to `chain` other owners within `chainRadius`, at 60% damage. */
+  private chainFrom(first: HitTarget, b: Bolt, color: number): void {
+    const used = new Set<string>([first.owner]);
+    let from = first.center;
+    for (let n = 0; n < b.chain; n++) {
+      let best: HitTarget | null = null;
+      let bestD = b.chainRadius;
+      for (const t of this.targets) {
+        if (used.has(t.owner) || !t.alive()) continue;
+        const d = t.center.distanceTo(from);
+        if (d < bestD) {
+          bestD = d;
+          best = t;
+        }
+      }
+      if (!best) return;
+      used.add(best.owner);
+      this.burst(from, null, color, 4);
+      this.burst(best.center, null, color, 10);
+      best.onHit(b.damage * 0.6, best.center, b.shred);
+      from = best.center;
+    }
   }
 
   clear(): void {

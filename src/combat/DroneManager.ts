@@ -34,6 +34,7 @@ interface Drone {
   hp: number;
   maxHp: number;
   dead: boolean;
+  stun: number;
   target: HitTarget;
 }
 
@@ -80,6 +81,7 @@ export class DroneManager {
   private bolts: EBolt[] = [];
   private drops: Drop[] = [];
   private waveDelay = 0;
+  private serial = 0;
   private bodyGeo: THREE.BufferGeometry;
   private ringGeo: THREE.BufferGeometry;
   private finGeo: THREE.BufferGeometry;
@@ -219,11 +221,13 @@ export class DroneManager {
       hp: maxHp,
       maxHp,
       dead: false,
+      stun: 0,
       target: undefined as unknown as HitTarget,
     };
     d.target = {
       center: pos,
       radius: DRONE_RADIUS,
+      owner: 'drone' + this.serial++,
       alive: () => !d.dead,
       onHit: (dmg, point) => this.damageDrone(d, dmg, point),
     };
@@ -284,6 +288,19 @@ export class DroneManager {
     return !raycastObstacles(this.tracer.obstacles, from, dir, len);
   }
 
+  /** Prism Flash-Orb: drones near the blast lose their targeting for a few seconds. */
+  stun(center: THREE.Vector3, radius: number, seconds: number): number {
+    let n = 0;
+    for (const d of this.drones) {
+      if (d.dead || d.pos.distanceTo(center) > radius) continue;
+      d.stun = seconds;
+      d.state = 'cooldown';
+      d.timer = Math.max(d.timer, seconds);
+      n++;
+    }
+    return n;
+  }
+
   // ---------- per frame ----------
   /** playerEye is the camera position in Arena Local space. */
   update(dt: number, playerEye: THREE.Vector3, active: boolean): void {
@@ -317,8 +334,14 @@ export class DroneManager {
       d.group.children[1].rotation.y += dt * 4;
       (d.core.material as THREE.MeshBasicMaterial).color.lerp(this.tmpCol.setHex(COLORS.magenta), Math.min(1, dt * 6));
 
-      // attack cycle
+      // attack cycle (a blinded drone only drifts)
       const sightMat = d.sight.material as THREE.LineBasicMaterial;
+      if (d.stun > 0) {
+        d.stun -= dt;
+        sightMat.opacity = 0;
+        (d.core.material as THREE.MeshBasicMaterial).color.setHex(Math.sin(d.t * 30) > 0 ? 0xffffff : 0x331122);
+        continue;
+      }
       if (d.state === 'cooldown') {
         sightMat.opacity = 0;
         d.timer -= dt;

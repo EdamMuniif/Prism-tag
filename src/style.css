@@ -249,3 +249,25 @@ body.desktop-mode .deskhint { display: block; }
 
 body.setup-guest #setup .row { display: none; }
 #scoreline { position: absolute; top: calc(54px + var(--sat)); left: 50%; transform: translateX(-50%); font-size: 11px; letter-spacing: .18em; color: var(--lime); text-shadow: 0 1px 4px #000; white-space: nowrap; }
+
+/* ---- Phase 4 ---- */
+.barpair { display: flex; gap: 3px; align-items: flex-end; }
+.barpair .bar { position: relative; left: auto; bottom: auto; }
+.bar.thin { width: 5px; }
+#shfill { background: linear-gradient(to top, var(--magenta), #ff8fc0); height: 0; box-shadow: 0 0 8px var(--magenta); }
+#gadgetbtn { right: calc(132px + var(--sar)); bottom: calc(30px + var(--sab)); width: 60px; height: 60px; font-size: 9px; border-color: rgba(184,255,0,.6); }
+#gadgetbtn.spent { opacity: .4; }
+#firebtn.charging { background: conic-gradient(var(--wc, #ff2a85) var(--charge, 0deg), rgba(12,20,36,.65) 0); }
+#scope { position: absolute; left: 50%; top: 50%; width: min(46vh, 280px); height: min(46vh, 280px); transform: translate(-50%, -50%); }
+#scope .ring { position: absolute; inset: 0; border: 2px solid rgba(176,112,255,.85); border-radius: 50%; box-shadow: 0 0 22px rgba(176,112,255,.45), inset 0 0 40px rgba(176,112,255,.12); }
+#scope .tick { position: absolute; background: rgba(176,112,255,.8); }
+#scope .tick.h { left: 8%; right: 8%; top: 50%; height: 1px; }
+#scope .tick.v { top: 8%; bottom: 8%; left: 50%; width: 1px; }
+#scope b { position: absolute; right: 8%; bottom: 6%; font-size: 12px; letter-spacing: .15em; color: #d8c0ff; }
+#blind { position: fixed; inset: 0; background: #fff; opacity: 0; }
+#blind.on { animation: blindfade var(--blind, 2.5s) ease-out; }
+@keyframes blindfade { 0% { opacity: 1; } 35% { opacity: .96; } 100% { opacity: 0; } }
+.lload { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; }
+.lload label { display: grid; gap: 3px; font-size: 9px; letter-spacing: .14em; color: var(--dim); }
+.lload select { font: inherit; font-size: 12px; font-weight: 700; color: var(--txt); background: rgba(12,20,36,.8); border: 1px solid var(--glass-edge); border-radius: 8px; padding: 8px 4px; }
+@media (orientation: portrait) { #gadgetbtn { right: auto; left: 50%; transform: translateX(-50%); bottom: calc(200px + var(--sab)); } #hpwrap .barpair, #heatwrap .barpair { } }
