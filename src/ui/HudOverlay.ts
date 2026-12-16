@@ -65,7 +65,7 @@ export class HudOverlay {
     for (const id of [
       'start', 'startCard', 'calib', 'calibStatus', 'lockBtn', 'hud', 'reticle', 'hpfill', 'heatfill',
       'heatwrap', 'aimbtn', 'firebtn', 'wchip', 'pausebtn', 'statusline', 'toast', 'pause', 'resume',
-      'recenter', 'reset', 'hpnum', 'soundBtn', 'flickBtn', 'startNote', 'startErr',
+      'recenter', 'reset', 'hpnum', 'brackets', 'dmg', 'setup', 'undoBtn', 'placeBtn', 'startBtn', 'gameover', 'goWave', 'goBest', 'againBtn', 'rebuildBtn', 'compass', 'waveinfo', 'banner', 'soundBtn', 'flickBtn', 'startNote', 'startErr',
     ]) {
       this.el[id] = root.querySelector('#' + id) as HTMLElement;
     }
@@ -94,14 +94,42 @@ export class HudOverlay {
       <button id="lockBtn" class="btn primary lock hud-ctl">LOCK ARENA ORIGIN</button>
     </div>
 
+    <div id="brackets" class="passive"></div>
+    <div id="dmg" class="passive"></div>
+
+    <div id="setup" class="hidden">
+      <div class="info panel">
+        <h2>BUILD YOUR ARENA</h2>
+        <p>Aim at the floor, tap <b>PLACE WALL</b> to drop hard-light cover (max 3). Walls face you when placed. Drones hide behind them too.</p>
+      </div>
+      <div class="row">
+        <button id="undoBtn" class="btn hud-ctl">UNDO</button>
+        <button id="placeBtn" class="btn primary hud-ctl">PLACE WALL 0/3</button>
+        <button id="startBtn" class="btn hot hud-ctl">START WAVES</button>
+      </div>
+    </div>
+
+    <div id="gameover" class="hidden"><div class="card panel">
+      <h2>VISOR DOWN</h2>
+      <div class="big" id="goWave">WAVE 1</div>
+      <div class="sub" id="goBest">BEST WAVE 1</div>
+      <div class="btns">
+        <button id="againBtn" class="btn primary">PLAY AGAIN</button>
+        <button id="rebuildBtn" class="btn">REBUILD ARENA</button>
+      </div>
+    </div></div>
+
     <div id="hud" class="hidden">
+      <div id="compass" class="passive"><svg viewBox="0 0 300 34" preserveAspectRatio="none"><path d="M6 30 Q150 -14 294 30" fill="none" stroke="rgba(0,240,255,.28)" stroke-width="1.5"/></svg></div>
+      <div id="waveinfo" class="passive"></div>
+      <div id="banner" class="passive"></div>
       <div id="statusline" class="passive"></div>
       <div id="reticle" class="reticle"></div>
       <div id="hpwrap" class="passive"><div class="num" id="hpnum">350</div><div class="bar" id="hpbar"><i id="hpfill"></i></div><div class="cap">HP</div></div>
-      <div id="heatwrap" class="hud-ctl" title="Tap to vent"><div class="bar" id="heatbar"><i id="heatfill"></i></div><div class="cap">VENT</div></div>
-      <div id="aimbtn" class="round hud-ctl">AIM</div>
-      <div id="firebtn" class="round hud-ctl">FIRE</div>
-      <button id="wchip" class="hud-ctl"></button>
+      <div id="heatwrap" class="hud-ctl combat" title="Tap to vent"><div class="bar" id="heatbar"><i id="heatfill"></i></div><div class="cap">VENT</div></div>
+      <div id="aimbtn" class="round hud-ctl combat">AIM</div>
+      <div id="firebtn" class="round hud-ctl combat">FIRE</div>
+      <button id="wchip" class="hud-ctl combat"></button>
       <button id="pausebtn" class="btn hud-ctl" aria-label="Pause">II</button>
       <div id="toast" class="panel"></div>
     </div>
@@ -147,6 +175,11 @@ export class HudOverlay {
     this.el.wchip.addEventListener('click', () => b.emit('input:swap'));
     this.el.lockBtn.addEventListener('click', () => b.emit('ui:lock'));
     this.el.pausebtn.addEventListener('click', () => this.setPaused(true));
+    this.el.placeBtn.addEventListener('click', () => b.emit('arena:place'));
+    this.el.undoBtn.addEventListener('click', () => b.emit('arena:undo'));
+    this.el.startBtn.addEventListener('click', () => b.emit('arena:start'));
+    this.el.againBtn.addEventListener('click', () => b.emit('ui:restart'));
+    this.el.rebuildBtn.addEventListener('click', () => b.emit('ui:rebuild'));
     this.el.resume.addEventListener('click', () => this.setPaused(false));
     this.el.recenter.addEventListener('click', () => {
       b.emit('ui:recenter');
@@ -211,7 +244,11 @@ export class HudOverlay {
   // ---------- state ----------
   setState(s: MatchState): void {
     this.el.calib.classList.toggle('hidden', s !== 'CALIBRATING');
-    this.el.hud.classList.toggle('hidden', !(s === 'PLAYING' || s === 'TAGGED' || s === 'ARENA_SETUP'));
+    this.el.setup.classList.toggle('hidden', s !== 'ARENA_SETUP');
+    this.el.gameover.classList.toggle('hidden', s !== 'GAMEOVER');
+    this.el.hud.classList.toggle('hidden', !(s === 'PLAYING' || s === 'TAGGED' || s === 'ARENA_SETUP' || s === 'GAMEOVER'));
+    document.body.classList.toggle('st-setup', s === 'ARENA_SETUP');
+    document.body.classList.toggle('st-over', s === 'GAMEOVER');
     this.el.statusline.textContent = 'PRISM TAG // ' + s;
   }
 
@@ -248,5 +285,74 @@ export class HudOverlay {
     t.classList.add('show');
     clearTimeout(this.toastTimer);
     this.toastTimer = window.setTimeout(() => t.classList.remove('show'), 1300);
+  }
+
+  // ---------- Phase 2 ----------
+  get bracketsEl(): HTMLElement {
+    return this.el.brackets;
+  }
+
+  setWallCount(n: number, max: number): void {
+    this.el.placeBtn.textContent = n >= max ? `WALLS ${n}/${max}` : `PLACE WALL ${n}/${max}`;
+    this.el.placeBtn.toggleAttribute('disabled', n >= max);
+    this.el.undoBtn.toggleAttribute('disabled', n === 0);
+  }
+
+  showGameOver(wave: number, best: number): void {
+    this.el.goWave.textContent = `WAVE ${wave}`;
+    this.el.goBest.textContent = `BEST WAVE ${best}`;
+  }
+
+  flashDamage(): void {
+    const d = this.el.dmg;
+    d.classList.remove('hit');
+    void d.offsetWidth; // restart the CSS animation
+    d.classList.add('hit');
+  }
+
+  banner(text: string): void {
+    const b = this.el.banner;
+    b.textContent = text;
+    b.classList.remove('show');
+    void b.offsetWidth;
+    b.classList.add('show');
+  }
+
+  private lastWaveInfo = '';
+  setWaveInfo(text: string): void {
+    if (text === this.lastWaveInfo) return;
+    this.lastWaveInfo = text;
+    this.el.waveinfo.textContent = text;
+  }
+
+  private chevrons: HTMLElement[] = [];
+  /**
+   * Holographic visor arc: one chevron per off-screen threat.
+   * `rel` = signed bearing in radians, 0 = straight ahead, positive = to the right. `urgency` 0..1.
+   */
+  updateCompass(items: { rel: number; urgency: number }[]): void {
+    while (this.chevrons.length < items.length) {
+      const c = document.createElement('div');
+      c.className = 'chev';
+      c.innerHTML = '<svg viewBox="0 0 16 20"><path d="M3 2 L12 10 L3 18" fill="none" stroke="currentColor" stroke-width="3.2" stroke-linecap="round" stroke-linejoin="round"/></svg>';
+      this.el.compass.appendChild(c);
+      this.chevrons.push(c);
+    }
+    for (let i = 0; i < this.chevrons.length; i++) {
+      const c = this.chevrons[i];
+      const it = items[i];
+      if (!it) {
+        c.style.display = 'none';
+        continue;
+      }
+      const t = Math.max(-1, Math.min(1, it.rel / Math.PI)); // -1 = directly behind-left, 1 = behind-right
+      c.style.display = 'block';
+      c.style.left = `${50 + t * 46}%`;
+      c.style.top = `${2 + 20 * t * t}px`;
+      c.style.setProperty('--rot', `${(t < 0 ? 180 : 0) + t * 28}deg`);
+      c.style.setProperty('--pd', `${(1.25 - it.urgency * 0.95).toFixed(2)}s`);
+      c.classList.toggle('hot', it.urgency > 0.7);
+      c.classList.toggle('behind', Math.abs(it.rel) > 2.4);
+    }
   }
 }

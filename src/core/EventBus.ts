@@ -19,6 +19,15 @@ export interface Events {
   'ui:sound': { on: boolean };
   'ui:flick': { on: boolean };
   'ui:pause': { paused: boolean };
+  'ui:restart': undefined;
+  'ui:rebuild': undefined;
+  'arena:place': undefined;
+  'arena:undo': undefined;
+  'arena:start': undefined;
+  'arena:count': { n: number; max: number };
+  'wave': { n: number; drones: number };
+  'damage': { amount: number };
+  'gameover': { wave: number; best: number };
 }
 
 type Handler<T> = (payload: T) => void;

@@ -21,6 +21,16 @@
 5. **Heat:** keep firing until the right bar fills and shows OVERHEATED. Then either **tap the right bar** or **flick your phone down sharply** to vent.
 6. **Pause** (top-right): check RESUME, REALIGN BLASTER, REDO CALIBRATION, SOUND, FLICK TO VENT.
 
+## Phase 2 checks
+7. After LOCK you enter **BUILD YOUR ARENA**: aim at the floor, tap **PLACE WALL** (max 3). Walls face you when placed.
+8. Tap **START WAVES**. Pink drones appear. A pink line = a drone is charging: **sidestep** and the shot misses.
+9. Hide behind a wall: drones behind walls can't shoot you, and you can't shoot through them.
+10. The curved arc at the top shows pink chevrons for drones outside your view. Kill drones, walk over the green pellets for +25 HP.
+11. Body brackets (cyan boxes on people) only work in **iPhone/desktop camera modes**, not inside AR yet.
+
+## Company Wi-Fi blocks the phone? Use a hotspot
+Turn on your phone's hotspot, connect the PC to it, run `npm run dev` again and use the new Network address it prints.
+
 ## Report back
 - Does the camera feed show behind the blaster (not a black screen)?
 - Does the cyan hexagon sit on the real floor?

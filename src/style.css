@@ -170,3 +170,47 @@ body.fallback #statusline::after { content: " // SIM"; }
 #rotate .phone { width: 34px; height: 60px; border: 2px solid var(--cyan); border-radius: 8px; box-shadow: 0 0 14px rgba(0,240,255,.5); animation: turn 2.2s ease-in-out infinite; }
 @keyframes turn { 0%, 25% { transform: rotate(0); } 60%, 100% { transform: rotate(-90deg); } }
 @media (orientation: portrait) { body.need-landscape #rotate { display: flex; } }
+
+/* ---- Phase 2: setup, game over, compass, brackets ---- */
+body.st-setup .combat { display: none !important; }
+body.st-setup .reticle { opacity: .5; }
+#setup { position: absolute; inset: 0; pointer-events: none; }
+#setup > * { pointer-events: auto; }
+#setup .info { position: absolute; top: calc(14px + var(--sat)); left: 50%; transform: translateX(-50%); width: min(460px, calc(100% - 140px)); padding: 10px 14px; text-align: center; }
+#setup .info h2 { margin: 0 0 4px; font-size: 13px; letter-spacing: .2em; color: var(--lime); }
+#setup .info p { margin: 0; font-size: 12px; line-height: 1.4; }
+#setup .row { position: absolute; bottom: calc(18px + var(--sab)); left: 50%; transform: translateX(-50%); display: flex; gap: 10px; width: min(560px, calc(100% - 32px)); }
+#setup .row .btn { flex: 1; padding: 14px 8px; font-size: 13px; }
+
+#gameover { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; padding: 16px; background: rgba(40,0,16,.55); }
+#gameover .card { padding: 22px 26px; text-align: center; display: grid; gap: 8px; min-width: min(360px, 100%); }
+#gameover h2 { margin: 0; letter-spacing: .3em; color: var(--magenta); font-size: 15px; }
+#gameover .big { font-size: 44px; font-weight: 800; letter-spacing: .1em; }
+#gameover .sub { color: var(--dim); letter-spacing: .2em; font-size: 12px; margin-bottom: 8px; }
+#gameover .btns { display: grid; gap: 10px; }
+
+#compass { position: absolute; top: calc(6px + var(--sat)); left: 50%; transform: translateX(-50%); width: min(300px, 46vw); height: 34px; }
+#compass svg { position: absolute; inset: 0; width: 100%; height: 100%; }
+.chev { position: absolute; width: 18px; height: 22px; margin-left: -9px; display: none; color: var(--cyan); filter: drop-shadow(0 0 5px currentColor); transform: rotate(var(--rot, 0deg)); animation: chevpulse var(--pd, 1s) ease-in-out infinite; }
+.chev.hot { color: var(--magenta); }
+.chev.behind svg { transform: scale(1.25); }
+.chev svg { width: 100%; height: 100%; }
+@keyframes chevpulse { 50% { opacity: .35; } }
+#waveinfo { position: absolute; top: calc(40px + var(--sat)); left: 50%; transform: translateX(-50%); font-size: 10px; letter-spacing: .2em; color: var(--dim); text-shadow: 0 1px 4px #000; white-space: nowrap; }
+#banner { position: absolute; left: 50%; top: 30%; transform: translate(-50%, -50%); font-size: clamp(26px, 8vw, 44px); font-weight: 800; letter-spacing: .3em; color: #fff; text-shadow: 0 0 18px var(--cyan); opacity: 0; }
+#banner.show { animation: bannerfade 1.8s ease-out; }
+@keyframes bannerfade { 0% { opacity: 0; transform: translate(-50%, -30%) scale(.9); } 15% { opacity: 1; transform: translate(-50%, -50%) scale(1); } 75% { opacity: 1; } 100% { opacity: 0; } }
+#dmg { position: fixed; inset: 0; opacity: 0; background: radial-gradient(ellipse at center, transparent 45%, rgba(255,20,70,.7) 100%); }
+#dmg.hit { animation: dmgflash .5s ease-out; }
+@keyframes dmgflash { 0% { opacity: 1; } 100% { opacity: 0; } }
+
+#brackets { position: fixed; inset: 0; z-index: 2; pointer-events: none; overflow: hidden; }
+.brk { position: absolute; left: 0; top: 0; --c: var(--cyan); opacity: .75; will-change: transform;
+  background:
+    linear-gradient(var(--c), var(--c)) 0 0 / 14px 2px no-repeat, linear-gradient(var(--c), var(--c)) 0 0 / 2px 14px no-repeat,
+    linear-gradient(var(--c), var(--c)) 100% 0 / 14px 2px no-repeat, linear-gradient(var(--c), var(--c)) 100% 0 / 2px 14px no-repeat,
+    linear-gradient(var(--c), var(--c)) 0 100% / 14px 2px no-repeat, linear-gradient(var(--c), var(--c)) 0 100% / 2px 14px no-repeat,
+    linear-gradient(var(--c), var(--c)) 100% 100% / 14px 2px no-repeat, linear-gradient(var(--c), var(--c)) 100% 100% / 2px 14px no-repeat; }
+.brk.head { opacity: .9; }
+.brk.lock { --c: var(--magenta); opacity: 1; filter: drop-shadow(0 0 6px var(--magenta)); }
+.brk.hidden { display: none; }

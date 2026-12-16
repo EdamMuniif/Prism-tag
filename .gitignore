@@ -6,3 +6,4 @@ dist
 .vercel
 .claude/settings.local.json
 refs/
+public/mediapipe/

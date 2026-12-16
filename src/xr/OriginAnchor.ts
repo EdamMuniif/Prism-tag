@@ -2,6 +2,32 @@ import * as THREE from 'three';
 import { COLORS } from '../core/GameConfig';
 
 /**
+ * Where the crosshair meets the floor plane (y = floorY), clamped to a sensible distance.
+ * Looking level/up falls back to a point `fallbackDist` metres ahead. Used by calibration and wall placement.
+ */
+export function estimateFloorPoint(
+  camera: THREE.Camera,
+  floorY: number,
+  out: THREE.Vector3,
+  minDist = 0.9,
+  maxDist = 4,
+  fallbackDist = 1.8,
+): THREE.Vector3 {
+  const pos = new THREE.Vector3();
+  const dir = new THREE.Vector3();
+  camera.getWorldPosition(pos);
+  camera.getWorldDirection(dir);
+  if (dir.y < -0.12) {
+    const t = (floorY - pos.y) / dir.y;
+    const horiz = Math.hypot(dir.x, dir.z) * t;
+    const k = THREE.MathUtils.clamp(horiz, minDist, maxDist) / Math.max(horiz, 1e-3);
+    return out.set(pos.x + dir.x * t * k, floorY, pos.z + dir.z * t * k);
+  }
+  const hl = Math.hypot(dir.x, dir.z) || 1;
+  return out.set(pos.x + (dir.x / hl) * fallbackDist, floorY, pos.z + (dir.z / hl) * fallbackDist);
+}
+
+/**
  * Shared physical room origin. `arenaRoot` is the parent of every networked/simulated object,
  * so anything inside it is automatically in Arena Local coordinates (rule 2).
  */
@@ -86,22 +112,7 @@ export class OriginAnchor {
       this.onRealFloor = true;
     } else {
       this.onRealFloor = false;
-      const y = this.floorY;
-      let target: THREE.Vector3;
-      if (this.tmpDir.y < -0.12) {
-        const t = (y - this.tmpPos.y) / this.tmpDir.y;
-        const horiz = Math.hypot(this.tmpDir.x, this.tmpDir.z) * t;
-        const k = THREE.MathUtils.clamp(horiz, 0.9, 4) / Math.max(horiz, 1e-3);
-        target = new THREE.Vector3(
-          this.tmpPos.x + this.tmpDir.x * t * k,
-          y,
-          this.tmpPos.z + this.tmpDir.z * t * k,
-        );
-      } else {
-        const hl = Math.hypot(this.tmpDir.x, this.tmpDir.z) || 1;
-        target = new THREE.Vector3(this.tmpPos.x + (this.tmpDir.x / hl) * 1.8, y, this.tmpPos.z + (this.tmpDir.z / hl) * 1.8);
-      }
-      this.preview.position.copy(target);
+      estimateFloorPoint(camera, this.floorY, this.preview.position);
     }
 
     // heading arrow follows the camera yaw, so it previews the forward axis that will be locked

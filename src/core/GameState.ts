@@ -25,6 +25,20 @@ export class GameState {
     this.bus.emit('state', { from, to: next });
   }
 
+  damage(n: number): void {
+    if (this.state !== 'PLAYING' || this.hp <= 0) return;
+    this.hp = Math.max(0, this.hp - n);
+    this.bus.emit('damage', { amount: n });
+  }
+
+  heal(n: number): void {
+    this.hp = Math.min(this.maxHp, this.hp + n);
+  }
+
+  resetPlayer(): void {
+    this.hp = this.maxHp;
+  }
+
   get isCombatActive(): boolean {
     return this.state === 'PLAYING' && !this.paused;
   }

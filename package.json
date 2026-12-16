@@ -7,9 +7,13 @@
     "dev": "vite",
     "dev:local": "vite --config vite.http.config.ts",
     "build": "tsc && vite build",
-    "preview": "vite preview --host"
+    "preview": "vite preview --host",
+    "predev": "node scripts/copy-mediapipe.mjs",
+    "predev:local": "node scripts/copy-mediapipe.mjs",
+    "prebuild": "node scripts/copy-mediapipe.mjs"
   },
   "dependencies": {
+    "@mediapipe/tasks-vision": "^1.4.0",
     "three": "^0.187.0"
   },
   "devDependencies": {

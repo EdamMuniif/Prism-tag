@@ -6,12 +6,14 @@ import { SynthAudio } from './audio/SynthAudio';
 import { XRSessionManager } from './xr/XRSessionManager';
 import { OriginAnchor } from './xr/OriginAnchor';
 import { DesktopFallback, type FallbackMode } from './xr/DesktopFallback';
-import { TracerSystem, makeObstacle } from './weapons/TracerSystem';
+import { TracerSystem } from './weapons/TracerSystem';
+import { ArenaBuilder } from './xr/ArenaBuilder';
+import { DroneManager } from './combat/DroneManager';
+import { PoseHitDetector } from './combat/PoseHitDetector';
 import { WeaponController } from './weapons/WeaponController';
 import { BlasterViewmodel } from './weapons/BlasterViewmodel';
 import { WEAPONS } from './weapons/WeaponCatalog';
 import { FlickDetector, HudOverlay, type StartChoice } from './ui/HudOverlay';
-import { COLORS } from './core/GameConfig';
 
 const params = new URLSearchParams(location.search);
 
@@ -42,11 +44,23 @@ const weapons = new WeaponController(bus);
 const viewmodel = new BlasterViewmodel(xr.camera);
 const hud = new HudOverlay(overlayEl, bus);
 const flick = new FlickDetector(bus, () => game.isCombatActive);
+const arena = new ArenaBuilder(origin.arenaRoot, tracer, origin, bus);
+const drones = new DroneManager(origin.arenaRoot, tracer, bus);
+const pose = new PoseHitDetector(hud.bracketsEl);
 let fallback: DesktopFallback | null = null;
-let testWall: THREE.Object3D | null = null;
 
 tracer.onRicochet = () => audio.ricochet();
 tracer.onImpact = () => audio.impact();
+tracer.onTargetHit = () => audio.hitConfirm();
+drones.onDroneShot = () => audio.droneShot();
+drones.onDroneCharge = () => audio.droneCharge();
+drones.onDroneKilled = () => audio.droneDie();
+drones.onPlayerHit = (n) => game.damage(n);
+drones.onPickup = () => {
+  game.heal(25);
+  audio.pickup();
+  hud.toast('+25 HP');
+};
 hud.setWeapon(WEAPONS[0]);
 
 // ---------- helpers ----------
@@ -55,30 +69,28 @@ const tmpCam = new THREE.Vector3();
 const tmpDir = new THREE.Vector3();
 const tmpTarget = new THREE.Vector3();
 
-function addTestWall(): void {
-  // dev aid (?testwall=1): one angled cover wall so PRISM-X ricochet can be verified before Phase 2
-  const yaw = 0.45;
-  const g = new THREE.Group();
-  const plane = new THREE.Mesh(
-    new THREE.PlaneGeometry(2.4, 1.8),
-    new THREE.MeshBasicMaterial({ color: COLORS.cyan, transparent: true, opacity: 0.16, side: THREE.DoubleSide, depthWrite: false, blending: THREE.AdditiveBlending }),
-  );
-  const edges = new THREE.LineSegments(
-    new THREE.EdgesGeometry(plane.geometry),
-    new THREE.LineBasicMaterial({ color: COLORS.cyan }),
-  );
-  g.add(plane, edges);
-  g.position.set(0, 0.9, -5);
-  g.rotation.y = yaw;
-  origin.arenaRoot.add(g);
-  testWall = g;
-  tracer.obstacles.push(makeObstacle(g.position, yaw, 2.4, 1.8));
+const eyeLocal = new THREE.Vector3();
+const tmpW = new THREE.Vector3();
+
+/** Full teardown of a run (drones, bolts, walls stay unless `walls`). */
+function stopRun(walls: boolean): void {
+  drones.reset();
+  tracer.clear();
+  weapons.reset();
+  game.resetPlayer();
+  viewmodel.setAim(false);
+  if (walls) {
+    arena.clear();
+    arena.setActive(false);
+  }
 }
 
-function clearTestWall(): void {
-  if (testWall) origin.arenaRoot.remove(testWall);
-  testWall = null;
-  tracer.obstacles.length = 0;
+function startWaves(): void {
+  stopRun(false);
+  arena.setActive(false);
+  game.set('PLAYING');
+  drones.start();
+  if (fallback?.cameraOk) void pose.init(document.getElementById('cam') as HTMLVideoElement);
 }
 
 // ---------- events ----------
@@ -130,16 +142,49 @@ bus.on('ui:lock', () => {
   const o = origin.lock(xr.camera);
   audio.lock();
   bus.emit('origin:locked', o);
-  if (params.get('testwall') === '1') addTestWall();
   hud.toast('ARENA ORIGIN LOCKED');
-  game.set('PLAYING');
+  game.set('ARENA_SETUP');
+  arena.setActive(true);
+  hud.setWallCount(arena.count, 3);
+  // dev aid (?testwall=1): pre-place one angled wall
+  if (params.get('testwall') === '1') arena.add({ x: 0, z: -5, yaw: 0.45, w: 1.6, h: 1.9 });
+});
+bus.on('arena:place', () => {
+  const ok = arena.place();
+  audio.ui();
+  hud.toast(ok ? `WALL ${arena.count}/3 PLACED` : arena.count >= 3 ? 'WALL LIMIT REACHED' : 'TOO FAR AWAY');
+});
+bus.on('arena:undo', () => arena.undo());
+bus.on('arena:count', ({ n, max }) => hud.setWallCount(n, max));
+bus.on('arena:start', () => {
+  if (game.state === 'ARENA_SETUP') startWaves();
+});
+bus.on('ui:restart', () => {
+  if (game.state === 'GAMEOVER') startWaves();
+});
+bus.on('ui:rebuild', () => {
+  stopRun(false);
+  arena.setActive(true);
+  game.set('ARENA_SETUP');
+});
+bus.on('wave', ({ n }) => {
+  hud.banner(`WAVE ${n}`);
+  audio.wave();
+});
+bus.on('damage', () => {
+  audio.hurt();
+  hud.flashDamage();
+  if (game.hp <= 0 && game.state === 'PLAYING') {
+    const r = drones.finish();
+    game.set('GAMEOVER');
+    hud.showGameOver(r.wave, r.best);
+    audio.gameOver();
+    bus.emit('gameover', r);
+  }
 });
 bus.on('ui:reset', () => {
-  tracer.clear();
-  clearTestWall();
+  stopRun(true);
   origin.unlock();
-  weapons.reset();
-  viewmodel.setAim(false);
   game.set('CALIBRATING');
 });
 bus.on('ui:recenter', () => {
@@ -167,10 +212,8 @@ async function begin(choice: StartChoice): Promise<void> {
       document.body.classList.add('xr-active');
       xr.onSessionEnd = () => {
         document.body.classList.remove('xr-active');
-        tracer.clear();
-        clearTestWall();
+        stopRun(true);
         origin.unlock();
-        weapons.reset();
         game.set('LOBBY');
         void showStart();
       };
@@ -220,14 +263,50 @@ xr.run((dt) => {
     );
   }
 
+  xr.camera.getWorldPosition(tmpCam);
+  origin.toArenaLocal(tmpCam, eyeLocal);
+
+  if (game.state === 'ARENA_SETUP') arena.updateReticle(xr.camera, xr.isPresenting ? xr.getHit() : null, 0);
+
   weapons.update(dt, game.isCombatActive);
   viewmodel.update(dt, weapons.heat, weapons.venting, weapons.ventProgress);
+  drones.update(dt, eyeLocal, game.isCombatActive);
   tracer.update(dt);
+  pose.update(performance.now(), game.isCombatActive);
+  updateCompass();
+  hud.setWaveInfo(
+    game.state === 'PLAYING' ? `WAVE ${drones.wave} · ${drones.aliveCount} DRONES · BEST ${drones.best}` : '',
+  );
   hud.update(game.hp, game.maxHp, weapons.heat, weapons.overheated, viewmodel.adsAmount);
 });
+
+/** Visor arc: chevrons for drones that are outside the camera's horizontal field of view. */
+function updateCompass(): void {
+  if (game.state !== 'PLAYING') {
+    hud.updateCompass([]);
+    return;
+  }
+  const cam = xr.camera;
+  cam.getWorldPosition(tmpCam);
+  cam.getWorldDirection(tmpDir);
+  const yawF = Math.atan2(-tmpDir.x, -tmpDir.z);
+  const halfFov = Math.atan(1 / Math.max(0.1, cam.projectionMatrix.elements[0]));
+  const items: { rel: number; urgency: number }[] = [];
+  for (const t of drones.threats) {
+    origin.toWorld(t.pos, tmpW);
+    const dx = tmpW.x - tmpCam.x;
+    const dz = tmpW.z - tmpCam.z;
+    let rel = -(Math.atan2(-dx, -dz) - yawF); // positive = to the right
+    rel = Math.atan2(Math.sin(rel), Math.cos(rel));
+    if (Math.abs(rel) < halfFov * 0.95) continue; // on screen already
+    const dist = Math.hypot(dx, dz);
+    items.push({ rel, urgency: t.charging ? 1 : Math.min(0.8, Math.max(0.1, 1 - dist / 12)) });
+  }
+  hud.updateCompass(items);
+}
 
 void showStart();
 
 if (import.meta.env.DEV) {
-  (window as unknown as Record<string, unknown>).__prism = { game, weapons, tracer, origin, viewmodel, xr, bus, get fallback() { return fallback; } };
+  (window as unknown as Record<string, unknown>).__prism = { game, weapons, tracer, origin, viewmodel, xr, bus, arena, drones, pose, hud, get fallback() { return fallback; } };
 }

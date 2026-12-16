@@ -3,7 +3,7 @@ import { BOLT_POOL_SIZE, MAX_RANGE, SPARK_POOL_SIZE } from '../core/GameConfig';
 import type { WeaponSpec } from './WeaponCatalog';
 import { ParticlePool } from './ParticlePool';
 
-/** Oriented rectangle in Arena Local space. Used for Hard-Light Cover Walls (Phase 2). */
+/** Oriented rectangle in Arena Local space. Used for Hard-Light Cover Walls. */
 export interface Obstacle {
   center: THREE.Vector3;
   normal: THREE.Vector3;
@@ -25,6 +25,58 @@ export function makeObstacle(center: THREE.Vector3, yaw: number, w: number, h: n
   };
 }
 
+const _a = new THREE.Vector3();
+const _b = new THREE.Vector3();
+
+/** Nearest cover hit along p0 + dir*t, t in [0, maxT]. Swept (segment) test, so fast bolts cannot tunnel. */
+export function raycastObstacles(
+  obstacles: readonly Obstacle[],
+  p0: THREE.Vector3,
+  dir: THREE.Vector3,
+  maxT: number,
+): { t: number; obstacle: Obstacle } | null {
+  let bestT = Infinity;
+  let hit: Obstacle | null = null;
+  for (const o of obstacles) {
+    const denom = dir.dot(o.normal);
+    if (Math.abs(denom) < 1e-5) continue;
+    const t = _a.copy(o.center).sub(p0).dot(o.normal) / denom;
+    if (t < 0 || t > maxT || t >= bestT) continue;
+    const h = _b.copy(p0).addScaledVector(dir, t).sub(o.center);
+    if (Math.abs(h.dot(o.right)) <= o.halfW && Math.abs(h.dot(o.up)) <= o.halfH) {
+      bestT = t;
+      hit = o;
+    }
+  }
+  return hit ? { t: bestT, obstacle: hit } : null;
+}
+
+/** Segment vs sphere. Returns entry t in [0, maxT] or -1. */
+export function raySphere(
+  p0: THREE.Vector3,
+  dir: THREE.Vector3,
+  maxT: number,
+  c: THREE.Vector3,
+  r: number,
+): number {
+  const m = _a.copy(p0).sub(c);
+  const b = m.dot(dir);
+  const cc = m.dot(m) - r * r;
+  if (cc > 0 && b > 0) return -1;
+  const disc = b * b - cc;
+  if (disc < 0) return -1;
+  const t = Math.max(0, -b - Math.sqrt(disc));
+  return t <= maxT ? t : -1;
+}
+
+/** Something player bolts can damage (drones now, remote players in Phase 3). Arena Local space. */
+export interface HitTarget {
+  center: THREE.Vector3;
+  radius: number;
+  alive: () => boolean;
+  onHit: (damage: number, point: THREE.Vector3) => void;
+}
+
 interface Bolt {
   mesh: THREE.Mesh;
   active: boolean;
@@ -33,14 +85,16 @@ interface Bolt {
   travelled: number;
   bounces: number;
   maxBounces: number;
+  damage: number;
 }
 
 /**
  * Pooled plasma bolts. Every bolt lives under `arenaRoot`, so positions are Arena Local
- * by construction (rule 2). Bolts test virtual cover before anything else (rule 3).
+ * by construction (rule 2). Cover is tested before targets/floor (rule 3).
  */
 export class TracerSystem {
   readonly obstacles: Obstacle[] = [];
+  readonly targets: HitTarget[] = [];
   private bolts: Bolt[] = [];
   private sparks: ParticlePool;
   private mats = new Map<string, THREE.MeshBasicMaterial>();
@@ -52,8 +106,11 @@ export class TracerSystem {
   private zAxis = new THREE.Vector3(0, 0, 1);
   private tmpQ = new THREE.Quaternion();
 
+  onRicochet?: () => void;
+  onImpact?: () => void;
+  onTargetHit?: () => void;
+
   constructor(private arenaRoot: THREE.Object3D) {
-    // unit-length cylinder along +Z, scaled per weapon
     this.geo = new THREE.CylinderGeometry(1, 1, 1, 6, 1, true);
     this.geo.rotateX(Math.PI / 2);
     for (let i = 0; i < BOLT_POOL_SIZE; i++) {
@@ -69,6 +126,7 @@ export class TracerSystem {
         travelled: 0,
         bounces: 0,
         maxBounces: 0,
+        damage: 0,
       });
     }
     this.sparks = new ParticlePool(SPARK_POOL_SIZE, 0.05, 2.5);
@@ -104,6 +162,7 @@ export class TracerSystem {
     b.travelled = 0;
     b.bounces = 0;
     b.maxBounces = spec.maxBounces;
+    b.damage = spec.damage;
     b.mesh.material = this.matFor(spec);
     b.mesh.scale.set(spec.boltRadius, spec.boltRadius, spec.boltLength);
     b.mesh.position.copy(local);
@@ -111,7 +170,8 @@ export class TracerSystem {
     b.mesh.visible = true;
   }
 
-  private spark(pos: THREE.Vector3, normal: THREE.Vector3 | null, color: number, n: number): void {
+  /** Spark burst at an Arena Local position (used for drone deaths, impacts). */
+  burst(pos: THREE.Vector3, normal: THREE.Vector3 | null, color: number, n: number): void {
     this.sparks.emit(pos, normal, n, this.tmpCol.set(color), 3.2, 0.45, 0.8);
   }
 
@@ -120,63 +180,70 @@ export class TracerSystem {
       if (!b.active) continue;
       const step = b.speed * dt;
       const p0 = b.mesh.position;
-      const p1 = this.tmpA.copy(p0).addScaledVector(b.dir, step);
+      const color = (b.mesh.material as THREE.MeshBasicMaterial).color.getHex();
 
-      // 1) virtual cover first
-      let bestT = Infinity;
-      let hit: Obstacle | null = null;
-      for (const o of this.obstacles) {
-        const denom = b.dir.dot(o.normal);
-        if (Math.abs(denom) < 1e-5) continue;
-        const t = this.tmpB.copy(o.center).sub(p0).dot(o.normal) / denom;
-        if (t < 0 || t > step || t >= bestT) continue;
-        const h = this.tmpC.copy(p0).addScaledVector(b.dir, t).sub(o.center);
-        if (Math.abs(h.dot(o.right)) <= o.halfW && Math.abs(h.dot(o.up)) <= o.halfH) {
-          bestT = t;
-          hit = o;
+      // 1) nearest cover
+      const wall = raycastObstacles(this.obstacles, p0, b.dir, step);
+      const wallT = wall ? wall.t : Infinity;
+
+      // 2) nearest target; it only counts if it is nearer than cover
+      let tgtT = Infinity;
+      let tgt: HitTarget | null = null;
+      for (const t of this.targets) {
+        if (!t.alive()) continue;
+        const d = raySphere(p0, b.dir, Math.min(step, wallT), t.center, t.radius);
+        if (d >= 0 && d < tgtT) {
+          tgtT = d;
+          tgt = t;
         }
       }
+      if (tgt) {
+        const hp = this.tmpC.copy(p0).addScaledVector(b.dir, tgtT);
+        this.burst(hp, null, color, 10);
+        this.kill(b);
+        tgt.onHit(b.damage, hp);
+        this.onTargetHit?.();
+        continue;
+      }
 
-      const color = (b.mesh.material as THREE.MeshBasicMaterial).color.getHex();
-      if (hit) {
-        const hp = this.tmpC.copy(p0).addScaledVector(b.dir, bestT);
-        const n = this.tmpB.copy(hit.normal);
+      if (wall) {
+        const o = wall.obstacle;
+        const hp = this.tmpC.copy(p0).addScaledVector(b.dir, wall.t);
+        const n = this.tmpB.copy(o.normal);
         if (b.dir.dot(n) > 0) n.negate();
         if (b.bounces < b.maxBounces) {
           b.dir.addScaledVector(n, -2 * b.dir.dot(n)).normalize();
           p0.copy(hp).addScaledVector(n, 0.02);
           b.bounces++;
           b.mesh.quaternion.setFromUnitVectors(this.zAxis, b.dir);
-          this.spark(hp, n, color, 14);
+          this.burst(hp, n, color, 14);
           this.onRicochet?.();
         } else {
-          this.spark(hp, n, color, 18);
+          this.burst(hp, n, color, 18);
           this.kill(b);
           this.onImpact?.();
         }
         continue;
       }
 
-      // 2) floor (arena local y = 0): impact only
+      // 3) floor (arena local y = 0): impact only
+      const p1 = this.tmpA.copy(p0).addScaledVector(b.dir, step);
       if (p0.y > 0 && p1.y <= 0 && b.dir.y < 0) {
         const t = p0.y / -b.dir.y;
         const hp = this.tmpC.copy(p0).addScaledVector(b.dir, t);
-        this.spark(hp, this.tmpB.set(0, 1, 0), color, 12);
+        this.burst(hp, this.tmpB.set(0, 1, 0), color, 12);
         this.kill(b);
         this.onImpact?.();
         continue;
       }
 
-      // 3) advance / range limit
+      // 4) advance / range limit
       p0.copy(p1);
       b.travelled += step;
       if (b.travelled >= MAX_RANGE) this.kill(b);
     }
     this.sparks.update(dt);
   }
-
-  onRicochet?: () => void;
-  onImpact?: () => void;
 
   clear(): void {
     for (const b of this.bolts) this.kill(b);

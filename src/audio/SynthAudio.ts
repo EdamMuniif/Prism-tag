@@ -113,4 +113,42 @@ export class SynthAudio {
   ui(): void {
     this.osc('sine', 1100, 1100, 0.05, 0.06);
   }
+
+  hurt(): void {
+    this.osc('sawtooth', 220, 60, 0.28, 0.26);
+    this.noise(0.18, 0.18, 1800, 300, 1.5);
+  }
+
+  droneCharge(): void {
+    this.osc('sine', 300, 1100, 0.95, 0.07);
+  }
+
+  droneShot(): void {
+    this.osc('square', 500, 140, 0.16, 0.1);
+  }
+
+  droneDie(): void {
+    this.noise(0.4, 0.22, 3500, 200, 0.8);
+    this.osc('sawtooth', 700, 50, 0.4, 0.14);
+  }
+
+  hitConfirm(): void {
+    this.osc('triangle', 1500, 1900, 0.05, 0.08);
+  }
+
+  pickup(): void {
+    this.osc('sine', 700, 1400, 0.14, 0.12);
+    this.osc('sine', 1050, 2100, 0.18, 0.1, 0.06);
+  }
+
+  wave(): void {
+    this.osc('sine', 440, 440, 0.12, 0.12);
+    this.osc('sine', 660, 660, 0.12, 0.12, 0.12);
+    this.osc('sine', 880, 880, 0.25, 0.14, 0.24);
+  }
+
+  gameOver(): void {
+    this.osc('sawtooth', 300, 40, 1.0, 0.2);
+    this.noise(0.9, 0.12, 1200, 100, 1);
+  }
 }
