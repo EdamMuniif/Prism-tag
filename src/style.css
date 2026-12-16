@@ -271,3 +271,8 @@ body.setup-guest #setup .row { display: none; }
 .lload label { display: grid; gap: 3px; font-size: 9px; letter-spacing: .14em; color: var(--dim); }
 .lload select { font: inherit; font-size: 12px; font-weight: 700; color: var(--txt); background: rgba(12,20,36,.8); border: 1px solid var(--glass-edge); border-radius: 8px; padding: 8px 4px; }
 @media (orientation: portrait) { #gadgetbtn { right: auto; left: 50%; transform: translateX(-50%); bottom: calc(200px + var(--sab)); } #hpwrap .barpair, #heatwrap .barpair { } }
+
+/* ---- Phase 5 ---- */
+#shimmer { position: fixed; inset: 0; opacity: 0; transition: opacity .35s; box-shadow: inset 0 0 38px 6px rgba(0,240,255,.45), inset 0 0 90px rgba(0,240,255,.12); }
+#shimmer.on { opacity: 1; animation: shim 1.1s ease-in-out infinite; }
+@keyframes shim { 50% { opacity: .35; } }

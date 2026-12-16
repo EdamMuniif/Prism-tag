@@ -16,6 +16,9 @@ interface Model {
   ventGlow: THREE.MeshBasicMaterial;
   muzzle: THREE.Object3D;
   rings?: THREE.Mesh[];
+  /** heat gauge segments on the top rail, lit from the rear forward as heat rises */
+  segs: THREE.MeshBasicMaterial[];
+  streakMat: THREE.MeshBasicMaterial;
 }
 
 const VM_DEPTH = 0.5; // metres in front of the camera
@@ -35,11 +38,18 @@ export class BlasterViewmodel {
   private puff: ParticlePool;
   private time = 0;
   private tmpV = new THREE.Vector3();
+  private streakCanvas = document.createElement('canvas');
+  private streakCtx = this.streakCanvas.getContext('2d');
+  private streakTex = new THREE.CanvasTexture(this.streakCanvas);
+  private streakShown = -1;
   private tmpCol = new THREE.Color();
   private hip = new THREE.Vector3();
   private adsPos = new THREE.Vector3();
 
   constructor(private camera: THREE.PerspectiveCamera) {
+    this.streakCanvas.width = 128;
+    this.streakCanvas.height = 64;
+    this.setStreak(0);
     this.models.push(this.buildPulse7(), this.buildPrismX(), this.buildVoltArc(), this.buildRail9());
     for (const m of this.models) {
       m.group.visible = false;
@@ -72,7 +82,7 @@ export class BlasterViewmodel {
     accent: number,
     bodyLen: number,
     finCount: number,
-  ): Pick<Model, 'group' | 'fins' | 'core' | 'ventGlow'> {
+  ): Pick<Model, 'group' | 'fins' | 'core' | 'ventGlow' | 'segs' | 'streakMat'> {
     const group = new THREE.Group();
     const body = new THREE.Mesh(new THREE.BoxGeometry(0.06, 0.08, bodyLen), this.ceramic());
     group.add(body);
@@ -124,7 +134,24 @@ export class BlasterViewmodel {
         fins.push({ mesh: m, side, stagger: i / finCount });
       }
     }
-    return { group, fins, core, ventGlow };
+
+    // ---- diegetic telemetry on the top rail: 10-segment heat gauge + tag-streak readout (no HUD clutter) ----
+    const segs: THREE.MeshBasicMaterial[] = [];
+    const segGeo = new THREE.BoxGeometry(0.01, 0.005, 0.014);
+    const span2 = bodyLen * 0.7;
+    for (let i = 0; i < 10; i++) {
+      const m = new THREE.MeshBasicMaterial({ color: 0x223044 });
+      const seg = new THREE.Mesh(segGeo, m);
+      seg.position.set(0, 0.0435, bodyLen * 0.35 - (span2 * i) / 9);
+      group.add(seg);
+      segs.push(m);
+    }
+    const streakMat = new THREE.MeshBasicMaterial({ map: this.streakTex, transparent: true, depthWrite: false });
+    const plate = new THREE.Mesh(new THREE.PlaneGeometry(0.05, 0.025), streakMat);
+    plate.position.set(0, 0.056, bodyLen * 0.38);
+    plate.rotation.x = -1.05;
+    group.add(plate);
+    return { group, fins, core, ventGlow, segs, streakMat };
   }
 
   private buildPulse7(): Model {
@@ -214,6 +241,25 @@ export class BlasterViewmodel {
   }
 
   // ---------- control ----------
+  /** Tag streak readout drawn onto the rail plate. */
+  setStreak(n: number): void {
+    if (n === this.streakShown || !this.streakCtx) return;
+    this.streakShown = n;
+    const c = this.streakCtx;
+    c.clearRect(0, 0, 128, 64);
+    c.fillStyle = 'rgba(8,14,26,0.85)';
+    c.fillRect(0, 0, 128, 64);
+    c.strokeStyle = n > 0 ? '#B8FF00' : '#335066';
+    c.lineWidth = 3;
+    c.strokeRect(2, 2, 124, 60);
+    c.fillStyle = n > 0 ? '#B8FF00' : '#6f8aa0';
+    c.font = '700 40px sans-serif';
+    c.textAlign = 'center';
+    c.textBaseline = 'middle';
+    c.fillText(`x${n}`, 64, 34);
+    this.streakTex.needsUpdate = true;
+  }
+
   setAim(down: boolean): void {
     this.adsTarget = down ? 1 : 0;
   }
@@ -276,6 +322,12 @@ export class BlasterViewmodel {
       f.mesh.rotation.z = -f.side * (0.1 + open + flutter);
     }
 
+    // heat gauge: green -> amber -> red segments, lit as heat rises
+    const lit = Math.round(h * m.segs.length);
+    m.segs.forEach((mat, i) => {
+      if (i < lit) mat.color.setHex(i < 5 ? COLORS.lime : i < 8 ? 0xffc83a : COLORS.magenta);
+      else mat.color.setHex(0x223044);
+    });
     // core color shifts weapon colour -> hot as heat rises
     m.core.color.setHex(spec.color).lerp(this.tmpCol.setHex(COLORS.hot), Math.min(1, h * 1.1));
     m.ventGlow.opacity = Math.min(0.9, h * 0.9 + ventOpen * 0.3);

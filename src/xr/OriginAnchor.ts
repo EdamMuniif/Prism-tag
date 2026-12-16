@@ -62,6 +62,23 @@ export class OriginAnchor {
     this.arrow = new THREE.Mesh(arrowGeo, this.glow(COLORS.lime, 0.9));
     this.preview.add(ring, this.pulse, this.arrow);
 
+    // alignment aids: degree ticks around the hex (every 15 deg, long every 90) and a long ray along arena forward.
+    // Line the ray up with a real wall/door edge on every phone and the arenas agree to within a few degrees.
+    const tickPts: THREE.Vector3[] = [];
+    for (let a = 0; a < 360; a += 15) {
+      const r0 = 0.62;
+      const r1 = a % 90 === 0 ? 0.86 : 0.72;
+      const rad = (a * Math.PI) / 180;
+      tickPts.push(new THREE.Vector3(Math.sin(rad) * r0, 0.005, -Math.cos(rad) * r0), new THREE.Vector3(Math.sin(rad) * r1, 0.005, -Math.cos(rad) * r1));
+    }
+    this.preview.add(new THREE.LineSegments(new THREE.BufferGeometry().setFromPoints(tickPts), new THREE.LineBasicMaterial({ color: COLORS.cyan, transparent: true, opacity: 0.7, depthWrite: false, blending: THREE.AdditiveBlending })));
+    const ray = new THREE.Line(
+      new THREE.BufferGeometry().setFromPoints([new THREE.Vector3(0, 0.01, -0.9), new THREE.Vector3(0, 0.01, -8)]),
+      new THREE.LineDashedMaterial({ color: COLORS.lime, dashSize: 0.25, gapSize: 0.15, transparent: true, opacity: 0.85, depthWrite: false }),
+    );
+    ray.computeLineDistances();
+    this.preview.add(ray);
+
     this.grid = new THREE.GridHelper(4, 8, COLORS.cyan, COLORS.cyan);
     const gm = this.grid.material as THREE.Material;
     gm.transparent = true;
@@ -121,6 +138,12 @@ export class OriginAnchor {
     this.pulse.scale.set(s, 1, s);
     (this.pulse.material as THREE.MeshBasicMaterial).opacity = 0.18 + 0.1 * Math.sin(this.time * 3);
     this.arrow.visible = true;
+  }
+
+  /** current heading of the camera in degrees 0-359 (what lock() would store) */
+  get headingDeg(): number {
+    const d = (this.cameraYaw() * 180) / Math.PI;
+    return Math.round(((d % 360) + 360) % 360);
   }
 
   /** yaw such that arena-local -Z points where the camera faces (horizontal projection) */

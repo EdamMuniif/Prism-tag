@@ -65,7 +65,7 @@ export class HudOverlay {
     for (const id of [
       'start', 'startCard', 'calib', 'calibStatus', 'lockBtn', 'hud', 'reticle', 'hpfill', 'heatfill',
       'heatwrap', 'aimbtn', 'firebtn', 'wchip', 'pausebtn', 'statusline', 'toast', 'pause', 'resume',
-      'recenter', 'reset', 'hpnum', 'brackets', 'dmg', 'setup', 'undoBtn', 'placeBtn', 'startBtn', 'gameover', 'goWave', 'goBest', 'againBtn', 'rebuildBtn', 'compass', 'waveinfo', 'banner', 'goTitle', 'scoreline', 'shfill', 'gadgetbtn', 'scope', 'scopeTxt', 'blind', 'soundBtn', 'flickBtn', 'startNote', 'startErr',
+      'recenter', 'reset', 'hpnum', 'brackets', 'dmg', 'setup', 'undoBtn', 'placeBtn', 'startBtn', 'gameover', 'goWave', 'goBest', 'againBtn', 'rebuildBtn', 'compass', 'waveinfo', 'banner', 'goTitle', 'scoreline', 'shfill', 'gadgetbtn', 'scope', 'scopeTxt', 'blind', 'shimmer', 'soundBtn', 'flickBtn', 'startNote', 'startErr',
     ]) {
       this.el[id] = root.querySelector('#' + id) as HTMLElement;
     }
@@ -88,7 +88,7 @@ export class HudOverlay {
     <div id="calib" class="hidden">
       <div class="info panel">
         <h2>CALIBRATE ARENA ORIGIN</h2>
-        <p>Stand where the arena centre should be. Aim at the floor so the cyan hex sits under your feet-line, and face the direction you want as <b style="color:var(--lime)">arena forward</b>.</p>
+        <p>Stand where the arena centre should be. Aim at the floor, then turn until the <b style="color:var(--lime)">green dotted ray</b> runs along a real wall or door edge. Every phone should use the <b>same edge and the same floor spot</b>.</p>
         <small id="calibStatus"></small>
       </div>
       <button id="lockBtn" class="btn primary lock hud-ctl">LOCK ARENA ORIGIN</button>
@@ -97,6 +97,7 @@ export class HudOverlay {
     <div id="brackets" class="passive"></div>
     <div id="dmg" class="passive"></div>
     <div id="blind" class="passive"></div>
+    <div id="shimmer" class="passive"></div>
 
     <div id="setup" class="hidden">
       <div class="info panel">
@@ -410,6 +411,11 @@ export class HudOverlay {
       c.classList.toggle('hot', it.urgency > 0.7);
       c.classList.toggle('behind', Math.abs(it.rel) > 2.4);
     }
+  }
+
+  /** glass-edge shimmer while the visor shield recharges */
+  setRegen(on: boolean): void {
+    this.el.shimmer.classList.toggle('on', on);
   }
 
   // ---------- Phase 4 ----------

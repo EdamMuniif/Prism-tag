@@ -1,6 +1,6 @@
 # PICKUP NOTES
 
-## Status: Phases 1-4 DONE (verified on desktop only; nothing tested on a real phone yet)
+## Status: Phases 1-5 DONE (verified on desktop only; nothing tested on a real phone yet)
 - `npm run build` passes (tsc strict + vite build).
 - Verified in desktop sim (`?desktop=1`): calibration hex, origin lock, HUD, PULSE-7 3-round burst,
   PRISM-X ricochet off the test wall, heat build, overheat lock-out, vent, fins/core heat glow.
@@ -101,4 +101,13 @@ Bugs found by testing and fixed: host-originated messages had no sender id (kill
 - Verified: loadout save + swap, two-finger swap (synthetic touches), VOLT-ARC chain/range/shred, RAIL-9 charge/cancel/damage/zoom (fov 70 -> 35), pads, orb stun,
   overshield absorb. NOT verified: pad claim / flash across two devices, real touch hardware, RAIL-9 scope look in AR (passthrough cannot zoom: only the holo sight shows).
 
-## Next: test Phases 1-4 on two phones on a home/hotspot network, then Phase 5 (diegetic telemetry, regenerating shield, calibration assist).
+## Phase 5 (done, desktop verified)
+- Diegetic telemetry on the blaster's top rail (no HUD clutter): 10-segment heat gauge (green/amber/red), magnetic charge rings spin up with RAIL-9 charge / heat,
+  tag-streak plate (`xN`, solo drone kills or my score increments in multiplayer; resets when tagged / game over).
+- Visor shield (`GameState`): 75 shield absorbs damage first; regenerates 28/s after 4 s without damage (rising harmonic hum + cyan glass-edge shimmer, a chime when full).
+  Overshield (pads / Cryo Pulse) goes up to 150 and decays back to 75 after 20 s. Standing still on a pad when its 8 s warm-up ends claims it.
+- Calibration assist: degree ticks every 15 deg around the hex, a long green dotted ray along arena forward, big HEADING readout. Align the ray with a real wall/door edge
+  on EVERY phone (and stand on the same floor spot): that is the only shared reference, there is no magnetometer/compass in WebXR. +/-3 deg is a target, NOT measured.
+
+## Next: Phase 6 wiring (progression modules written by a helper: `core/Progression.ts`, `ui/HoloBanner.ts`, `ui/ArmoryOverlay.ts`, not wired yet), then Phase 7.
+(old next step) test Phases 1-5 on two phones on a home/hotspot network.

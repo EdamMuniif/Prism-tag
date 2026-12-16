@@ -163,4 +163,16 @@ export class SynthAudio {
     this.osc('sine', 3200, 800, 0.5, 0.12);
     this.noise(0.35, 0.2, 7000, 800, 0.7);
   }
+
+  /** shield regeneration: rising harmonic hum (root + fifth + octave sweeping up over ~1.4 s) */
+  regenStart(): void {
+    this.osc('sine', 220, 440, 1.4, 0.07);
+    this.osc('sine', 330, 660, 1.4, 0.05, 0.05);
+    this.osc('triangle', 440, 880, 1.4, 0.04, 0.1);
+  }
+
+  regenFull(): void {
+    this.osc('sine', 880, 880, 0.18, 0.08);
+    this.osc('sine', 1320, 1320, 0.28, 0.07, 0.08);
+  }
 }

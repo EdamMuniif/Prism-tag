@@ -1,4 +1,4 @@
-import { BASE_HP } from './GameConfig';
+import { BASE_HP, SHIELD_REGEN_DELAY } from './GameConfig';
 import type { EventBus } from './EventBus';
 
 export type MatchState =
@@ -13,10 +13,14 @@ export type MatchState =
 export class GameState {
   state: MatchState = 'LOBBY';
   hp = BASE_HP;
-  /** temporary overshield (Prism Overshield pad / Cryo Pulse); the regenerating visor shield arrives in Phase 5 */
-  shield = 0;
+  /** visor shield: absorbs damage first, regenerates after SHIELD_REGEN_DELAY s without damage up to `visorMax`;
+   *  pads / Cryo Pulse can push it up to `maxShield` temporarily (overshield, decays back to visorMax) */
+  readonly visorMax = 75;
+  shield = 75;
   readonly maxShield = 150;
+  regenerating = false;
   private shieldT = 0;
+  private sinceDamage = 99;
   readonly maxHp = BASE_HP;
   paused = false;
 
@@ -45,6 +49,7 @@ export class GameState {
       }
     }
     this.hp = Math.max(0, this.hp - rem);
+    this.sinceDamage = 0;
     this.bus.emit('damage', { amount: n });
   }
 
@@ -53,12 +58,16 @@ export class GameState {
     this.shieldT = Math.max(this.shieldT, seconds);
   }
 
-  /** overshield fades after its timer */
+  /** overshield decays back to the visor level; the visor shield regenerates when out of combat */
   tick(dt: number): void {
-    if (this.shield > 0 && this.shieldT > 0) {
+    this.sinceDamage += dt;
+    if (this.shieldT > 0) {
       this.shieldT -= dt;
-      if (this.shieldT <= 0) this.shield = 0;
+      if (this.shieldT <= 0) this.shield = Math.min(this.shield, this.visorMax);
     }
+    const can = this.state === 'PLAYING' && !this.paused && this.hp > 0;
+    this.regenerating = can && this.sinceDamage >= SHIELD_REGEN_DELAY && this.shield < this.visorMax;
+    if (this.regenerating) this.shield = Math.min(this.visorMax, this.shield + 28 * dt);
   }
 
   heal(n: number): void {
@@ -67,8 +76,9 @@ export class GameState {
 
   resetPlayer(): void {
     this.hp = this.maxHp;
-    this.shield = 0;
+    this.shield = this.visorMax;
     this.shieldT = 0;
+    this.sinceDamage = 99;
   }
 
   get isCombatActive(): boolean {

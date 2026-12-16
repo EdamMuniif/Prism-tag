@@ -72,6 +72,9 @@ try {
 }
 lobby.setLoadout(loadoutCfg.primary, loadoutCfg.secondary, loadoutCfg.gadget);
 let gadgetReady = true;
+let streak = 0;
+let wasRegen = false;
+let lastMyScore = 0;
 let boostT = 0;
 const GADGET_LABEL: Record<GadgetKind, string> = { cryo: 'CRYO PULSE', orb: 'FLASH-ORB' };
 const BASE_FOV = xr.camera.fov;
@@ -89,7 +92,10 @@ tracer.onImpact = () => audio.impact();
 tracer.onTargetHit = () => audio.hitConfirm();
 drones.onDroneShot = () => audio.droneShot();
 drones.onDroneCharge = () => audio.droneCharge();
-drones.onDroneKilled = () => audio.droneDie();
+drones.onDroneKilled = () => {
+  audio.droneDie();
+  viewmodel.setStreak(++streak);
+};
 drones.onPlayerHit = (n) => game.damage(n);
 drones.onPickup = () => {
   game.heal(25);
@@ -132,6 +138,9 @@ function beginPlay(): void {
   tracer.equalStats = multi && room.equal;
   weapons.setLoadout(loadoutCfg.primary, loadoutCfg.secondary);
   gadgetReady = true;
+  streak = 0;
+  lastMyScore = 0;
+  viewmodel.setStreak(0);
   hud.setGadget(GADGET_LABEL[loadoutCfg.gadget], true);
   pickups.build(tracer.obstacles);
   game.set('PLAYING');
@@ -216,7 +225,12 @@ room.ev.onHit = (from, dmg, shred) => {
   lastHitBy = from;
   game.damage(dmg, shred);
 };
-room.ev.onScore = () => hud.setScoreLine(scoreText());
+room.ev.onScore = () => {
+  hud.setScoreLine(scoreText());
+  const mine = room.scores[room.myId] ?? 0;
+  if (mine > lastMyScore) viewmodel.setStreak((streak += mine - lastMyScore));
+  lastMyScore = mine;
+};
 room.ev.onEnd = (winner) => {
   window.clearTimeout(respawnTimer);
   tracer.clear();
@@ -477,6 +491,8 @@ bus.on('damage', () => {
   if (game.hp <= 0 && game.state === 'PLAYING' && multi) {
     // tagged by another player: report the kill, sit out RESPAWN_S seconds, come back at full HP
     game.set('TAGGED');
+    streak = 0;
+    viewmodel.setStreak(0);
     room.sendTagged(lastHitBy);
     hud.banner(`TAGGED BY ${room.playerName(lastHitBy)}`);
     audio.gameOver();
@@ -489,6 +505,8 @@ bus.on('damage', () => {
     }, RESPAWN_S * 1000);
   } else if (game.hp <= 0 && game.state === 'PLAYING') {
     const r = drones.finish();
+    streak = 0;
+    viewmodel.setStreak(0);
     game.set('GAMEOVER');
     hud.showGameOver(r.wave, r.best);
     audio.gameOver();
@@ -581,11 +599,12 @@ xr.run((dt) => {
   if (game.state === 'CALIBRATING') {
     origin.updatePreview(xr.camera, xr.isPresenting ? xr.getHit() : null, dt);
     hud.setCalibStatus(
-      xr.isPresenting
+      `HEADING ${String(origin.headingDeg).padStart(3, '0')}°  //  ` +
+      (xr.isPresenting
         ? origin.onRealFloor
           ? 'FLOOR DETECTED // HEX SNAPPED TO REAL FLOOR'
           : 'SCANNING FLOOR... move the phone slowly (estimated floor in use)'
-        : 'SIMULATED FLOOR // desktop: click to look around, then Enter or LMB to lock',
+        : 'SIMULATED FLOOR // desktop: click to look around, then Enter or LMB to lock'),
     );
   }
 
@@ -605,6 +624,12 @@ xr.run((dt) => {
   if (game.state === 'ARENA_SETUP') arena.updateReticle(xr.camera, xr.isPresenting ? xr.getHit() : null, 0);
 
   game.tick(dt);
+  if (game.regenerating !== wasRegen) {
+    wasRegen = game.regenerating;
+    hud.setRegen(wasRegen);
+    if (wasRegen) audio.regenStart();
+    else if (game.shield >= game.visorMax) audio.regenFull();
+  }
   if (boostT > 0) {
     boostT -= dt;
     if (boostT <= 0 && fallback) fallback.speedMult = 1;
