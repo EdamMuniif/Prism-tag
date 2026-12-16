@@ -14,6 +14,21 @@ import { FlickDetector, HudOverlay, type StartChoice } from './ui/HudOverlay';
 import { COLORS } from './core/GameConfig';
 
 const params = new URLSearchParams(location.search);
+
+// Landscape-first: on touch devices a portrait screen shows a rotate prompt (see style.css #rotate)
+if (window.matchMedia('(pointer: coarse)').matches || params.get('landscape') === '1') {
+  document.body.classList.add('need-landscape');
+}
+
+/** Best effort only: works on Android Chrome when fullscreen, ignored elsewhere (rotate prompt covers it). */
+async function tryLockLandscape(): Promise<void> {
+  try {
+    const o = screen.orientation as ScreenOrientation & { lock?: (o: string) => Promise<void> };
+    await o.lock?.('landscape');
+  } catch {
+    /* not allowed here */
+  }
+}
 const overlayEl = document.getElementById('overlay') as HTMLElement;
 
 // ---------- systems ----------
@@ -160,6 +175,7 @@ async function begin(choice: StartChoice): Promise<void> {
         void showStart();
       };
     } else {
+      if (choice === 'ios') await tryLockLandscape();
       fallback = new DesktopFallback(choice as FallbackMode, bus, () => game.state === 'PLAYING' && !game.paused);
       await fallback.start();
     }

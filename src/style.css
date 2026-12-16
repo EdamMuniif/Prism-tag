@@ -94,16 +94,16 @@ canvas#gl { position: fixed; inset: 0; width: 100%; height: 100%; z-index: 1; di
 .reticle::after { content: ""; position: absolute; left: 50%; top: 50%; width: 3px; height: 3px; margin: -1.5px; background: #fff; border-radius: 50%; }
 .reticle.ads { transform: scale(.55); opacity: 1; }
 
-.bar { position: absolute; width: 10px; height: min(30vh, 220px); border-radius: 6px; overflow: hidden; background: rgba(8,14,26,.55); border: 1px solid var(--glass-edge); }
+.bar { position: absolute; width: 10px; height: min(38vh, 220px); border-radius: 6px; overflow: hidden; background: rgba(8,14,26,.55); border: 1px solid var(--glass-edge); }
 .bar > i { position: absolute; left: 0; right: 0; bottom: 0; height: 100%; transition: height .08s linear; }
 #hpbar { left: calc(14px + var(--sal)); bottom: calc(150px + var(--sab)); }
 #hpbar > i { background: linear-gradient(to top, #00c8ff, var(--cyan)); box-shadow: 0 0 10px var(--cyan); }
-#heatwrap { position: absolute; right: calc(6px + var(--sar)); bottom: calc(150px + var(--sab)); width: 44px; display: grid; justify-items: center; gap: 4px; cursor: pointer; touch-action: manipulation; }
+#heatwrap { position: absolute; right: calc(8px + var(--sar)); top: 46%; transform: translateY(-50%); width: 44px; display: grid; justify-items: center; gap: 4px; cursor: pointer; touch-action: manipulation; }
 #heatwrap .bar { position: relative; }
 #heatbar > i { background: linear-gradient(to top, var(--lime), #ffd400 60%, var(--magenta)); }
 #heatwrap.over .bar { border-color: var(--magenta); box-shadow: 0 0 12px var(--magenta); animation: blink .35s steps(2) infinite; }
 .cap { font-size: 9px; letter-spacing: .16em; color: var(--dim); text-align: center; }
-#hpwrap { position: absolute; left: calc(4px + var(--sal)); bottom: calc(150px + var(--sab)); width: 36px; display: grid; justify-items: center; gap: 4px; pointer-events: none; }
+#hpwrap { position: absolute; left: calc(10px + var(--sal)); top: 46%; transform: translateY(-50%); width: 36px; display: grid; justify-items: center; gap: 4px; pointer-events: none; }
 #hpwrap .bar { position: relative; left: auto; bottom: auto; }
 @keyframes blink { 50% { opacity: .45; } }
 
@@ -119,7 +119,7 @@ canvas#gl { position: fixed; inset: 0; width: 100%; height: 100%; z-index: 1; di
 #firebtn { right: calc(18px + var(--sar)); bottom: calc(26px + var(--sab)); width: 108px; height: 108px; border-color: rgba(255,42,133,.7); font-size: 13px; }
 #firebtn.on { background: rgba(255,42,133,.35); box-shadow: 0 0 26px rgba(255,42,133,.6); }
 
-#wchip { position: absolute; left: 50%; transform: translateX(-50%); bottom: calc(138px + var(--sab)); padding: 9px 14px; font-size: 11px; letter-spacing: .14em; border-radius: 999px; border: 1px solid var(--glass-edge); background: var(--glass); -webkit-backdrop-filter: blur(12px); backdrop-filter: blur(12px); color: var(--txt); cursor: pointer; white-space: nowrap; touch-action: manipulation; }
+#wchip { position: absolute; left: 50%; transform: translateX(-50%); bottom: calc(14px + var(--sab)); padding: 9px 14px; font-size: 11px; letter-spacing: .14em; border-radius: 999px; border: 1px solid var(--glass-edge); background: var(--glass); -webkit-backdrop-filter: blur(12px); backdrop-filter: blur(12px); color: var(--txt); cursor: pointer; white-space: nowrap; touch-action: manipulation; }
 #wchip b { color: var(--wc, var(--cyan)); }
 #pausebtn { position: absolute; top: calc(12px + var(--sat)); right: calc(12px + var(--sar)); width: 44px; height: 44px; border-radius: 12px; display: grid; place-items: center; font-size: 16px; }
 #statusline { position: absolute; top: calc(14px + var(--sat)); left: calc(14px + var(--sal)); font-size: 10px; letter-spacing: .16em; color: var(--dim); pointer-events: none !important; text-shadow: 0 1px 4px #000; }
@@ -136,4 +136,37 @@ canvas#gl { position: fixed; inset: 0; width: 100%; height: 100%; z-index: 1; di
 .help { color: var(--dim); font-size: 11px; line-height: 1.5; margin-top: 4px; }
 body.fallback #statusline::after { content: " // SIM"; }
 
-@media (orientation: landscape) { #wchip { bottom: calc(14px + var(--sab)); } #hpbar, #heatwrap, #hpwrap { bottom: calc(120px + var(--sab)); } .bar { height: min(34vh, 160px); } }
+
+.num { font-weight: 800; font-size: 13px; letter-spacing: .06em; text-shadow: 0 1px 4px #000; }
+
+/* portrait fallback (the game is landscape-first) */
+@media (orientation: portrait) {
+  #hpwrap, #heatwrap { top: auto; transform: none; bottom: calc(150px + var(--sab)); }
+  #wchip { bottom: calc(138px + var(--sab)); }
+}
+
+/* short landscape screens (phones held sideways) */
+@media (max-height: 460px) {
+  #aimbtn { width: 76px; height: 76px; bottom: calc(16px + var(--sab)); }
+  #firebtn { width: 92px; height: 92px; bottom: calc(16px + var(--sab)); }
+  #start .card { padding: 14px 18px; gap: 8px; width: min(640px, 100%); max-height: 100%; overflow: auto; }
+  #start h1 { font-size: 30px; letter-spacing: .18em; }
+  #start .sub { margin: 0; }
+  #start .note { font-size: 11px; }
+  #startBtns { grid-template-columns: repeat(3, 1fr); }
+  #startBtns .btn { padding: 12px 8px; font-size: 12px; letter-spacing: .08em; }
+  #calib .info { padding: 8px 14px; }
+  #calib .info p { font-size: 11px; }
+  #calib .lock { bottom: calc(14px + var(--sab)); width: min(300px, 50%); }
+  #pause .card { width: min(640px, 100%); grid-template-columns: 1fr 1fr; align-items: center; max-height: 100%; overflow: auto; padding: 14px 18px; }
+  #pause h2, #pause .help { grid-column: 1 / -1; }
+}
+
+/* rotate prompt: shown on touch devices held in portrait */
+#rotate { position: fixed; inset: 0; z-index: 50; display: none; align-items: center; justify-content: center; padding: 24px; text-align: center; background: radial-gradient(ellipse at 50% 30%, rgba(0,60,90,.7), rgba(3,6,12,.96)), #05080f; }
+#rotate .card { padding: 26px 22px; max-width: 340px; display: grid; gap: 14px; justify-items: center; }
+#rotate h2 { margin: 0; font-size: 16px; letter-spacing: .22em; color: var(--cyan); }
+#rotate p { margin: 0; color: var(--dim); font-size: 13px; line-height: 1.5; }
+#rotate .phone { width: 34px; height: 60px; border: 2px solid var(--cyan); border-radius: 8px; box-shadow: 0 0 14px rgba(0,240,255,.5); animation: turn 2.2s ease-in-out infinite; }
+@keyframes turn { 0%, 25% { transform: rotate(0); } 60%, 100% { transform: rotate(-90deg); } }
+@media (orientation: portrait) { body.need-landscape #rotate { display: flex; } }

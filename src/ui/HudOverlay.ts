@@ -65,7 +65,7 @@ export class HudOverlay {
     for (const id of [
       'start', 'startCard', 'calib', 'calibStatus', 'lockBtn', 'hud', 'reticle', 'hpfill', 'heatfill',
       'heatwrap', 'aimbtn', 'firebtn', 'wchip', 'pausebtn', 'statusline', 'toast', 'pause', 'resume',
-      'recenter', 'reset', 'soundBtn', 'flickBtn', 'startNote', 'startErr',
+      'recenter', 'reset', 'hpnum', 'soundBtn', 'flickBtn', 'startNote', 'startErr',
     ]) {
       this.el[id] = root.querySelector('#' + id) as HTMLElement;
     }
@@ -97,7 +97,7 @@ export class HudOverlay {
     <div id="hud" class="hidden">
       <div id="statusline" class="passive"></div>
       <div id="reticle" class="reticle"></div>
-      <div id="hpwrap" class="passive"><div class="bar" id="hpbar"><i id="hpfill"></i></div><div class="cap">HP</div></div>
+      <div id="hpwrap" class="passive"><div class="num" id="hpnum">350</div><div class="bar" id="hpbar"><i id="hpfill"></i></div><div class="cap">HP</div></div>
       <div id="heatwrap" class="hud-ctl" title="Tap to vent"><div class="bar" id="heatbar"><i id="heatfill"></i></div><div class="cap">VENT</div></div>
       <div id="aimbtn" class="round hud-ctl">AIM</div>
       <div id="firebtn" class="round hud-ctl">FIRE</div>
@@ -109,8 +109,8 @@ export class HudOverlay {
     <div id="pause" class="hidden"><div class="card panel">
       <h2>PAUSED</h2>
       <button id="resume" class="btn primary block">RESUME</button>
-      <button id="recenter" class="btn block">RECENTER GRIP</button>
-      <button id="reset" class="btn block">RESET TRACKING</button>
+      <button id="recenter" class="btn block">REALIGN BLASTER</button>
+      <button id="reset" class="btn block">REDO CALIBRATION</button>
       <div class="toggle"><span>SOUND</span><button id="soundBtn" class="btn on">ON</button></div>
       <div class="toggle"><span>FLICK TO VENT</span><button id="flickBtn" class="btn on">ON</button></div>
       <div class="help">Flick your wrist downward or tap the heat bar to vent. Desktop: LMB fire, RMB aim, V vent, Q swap, WASD move, Space fire.</div>
@@ -150,7 +150,7 @@ export class HudOverlay {
     this.el.resume.addEventListener('click', () => this.setPaused(false));
     this.el.recenter.addEventListener('click', () => {
       b.emit('ui:recenter');
-      this.toast('GRIP RECENTERED');
+      this.toast('BLASTER REALIGNED');
     });
     this.el.reset.addEventListener('click', () => {
       this.setPaused(false);
@@ -236,6 +236,7 @@ export class HudOverlay {
     if (p !== this.lastHp) {
       this.lastHp = p;
       this.el.hpfill.style.height = p + '%';
+      this.el.hpnum.textContent = String(Math.round(hp));
     }
     this.el.reticle.classList.toggle('ads', ads > 0.5);
   }

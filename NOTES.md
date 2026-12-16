@@ -23,6 +23,14 @@
 - HP bar is display-only until damage exists (Phase 2/3).
 - Specs renamed to `CLAUDE.md` / `PHASES.md` so Claude Code auto-loads them.
 
+## Update: landscape-first (user decision, based on refs/ = Light Wars AR screenshots, all landscape)
+- Base HUD layout is landscape (HP bar left w/ number, vent bar right, AIM bottom-left, FIRE bottom-right);
+  portrait is a fallback. Touch devices in portrait get a full-screen ROTATE prompt (`body.need-landscape`).
+  `?landscape=1` forces the prompt for testing. Orientation lock is best-effort (ios mode only).
+- Renamed labels that were verbatim from the reference: REALIGN BLASTER, REDO CALIBRATION, EQUAL STATS, rank Striker.
+- `refs/` is untracked on purpose (someone else's app screenshots + username). Add to .gitignore when the repo is created.
+- GitHub repo NOT created yet: `gh auth login` needed. Plan: private `ar-laser-tag`, push after each commit.
+
 ## Still open
 - iOS gyro permission now requested before camera in the tap handler (untested on iPhone).
 - Windows Firewall may block Node on first `npm run dev`: allow it, or the phone times out.

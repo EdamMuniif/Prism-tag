@@ -11,7 +11,7 @@
   - `XRSessionManager.ts` & `DesktopFallback.ts`: Request `immersive-ar` (`dom-overlay`, `local-floor`, `hit-test`) with `scene.background = null` and `renderer.setClearAlpha(0)`; support `?desktop=1` webcam + mouse/keyboard fallback.
   - `OriginAnchor.ts`: Render a glowing cyan hexagonal floor anchor during `CALIBRATING`; tapping **"LOCK ARENA ORIGIN"** locks `(0, 0, 0)` and forward yaw heading.
   - `BlasterViewmodel.ts` & `WeaponCatalog.ts`: Build **PULSE-7** (3-round burst cyber-carbine) and **PRISM-X** (ricochet caster) with glowing emissive cores, mechanical cooling fins that flare open as heat rises, smooth `AIM` (ADS) lerp, and pooled glowing plasma bolts (`TracerSystem.ts`).
-  - `HudOverlay.ts` & `SynthAudio.ts`: Clean frosted-glass HUD (`85%+` clear screen) with circular bottom-left `AIM` and bottom-right `FIRE` thumb buttons, vertical `350 HP` bar, vertical heat/energy bar, **Wrist-Snap Vent (`FLICK TO VENT`)** accelerometer listener + tap-to-vent, and a Pause modal (`RECENTER GRIP`, `RESET TRACKING`, `SOUND`, `FLICK TO VENT` toggle).
+  - `HudOverlay.ts` & `SynthAudio.ts`: Clean frosted-glass HUD (`85%+` clear screen) with circular bottom-left `AIM` and bottom-right `FIRE` thumb buttons, vertical `350 HP` bar, vertical heat/energy bar, **Wrist-Snap Vent (`FLICK TO VENT`)** accelerometer listener + tap-to-vent, and a Pause modal (`REALIGN BLASTER`, `REDO CALIBRATION`, `SOUND`, `FLICK TO VENT` toggle).
 - **Done Criteria:** `npm run build` succeeds; live camera passthrough is visible behind the 3D blaster; firing shoots glowing bolts with synth audio, builds heat, and flicking/tapping vents heat with a plasma hiss.
 
 ---
@@ -30,7 +30,7 @@
 ## Phase 3: Zero-Install Squad Lobby, QR Join & WebRTC P2P Multiplayer (2–6 Players)
 **Goal:** Let 2 to 6 friends in the same physical room join via a 4-character room code or QR scan, sync virtual cover walls and positions, and battle in real time.
 - **Deliverables:**
-  - `LobbyOverlay.ts`: Frosted-glass Play & Squad Lobby supporting **SOLO WAVE**, **FREE FOR ALL (4 slots)**, and **SQUAD CLASH (Alpha 3 vs Bravo 3)** with a `SWITCH TEAM` button, `EVEN FOOTING` toggle (equalizes weapon stats), 4-character room code header, and instant QR join modal (`?room=XXXX`).
+  - `LobbyOverlay.ts`: Frosted-glass Play & Squad Lobby supporting **SOLO WAVE**, **FREE FOR ALL (4 slots)**, and **SQUAD CLASH (Alpha 3 vs Bravo 3)** with a `SWITCH TEAM` button, `EQUAL STATS` toggle (equalizes weapon stats), 4-character room code header, and instant QR join modal (`?room=XXXX`).
   - `RoomClient.ts`, `SyncInterpolator.ts` & `api/room.ts`: PeerJS / WebRTC mesh (`25 Hz` transform sync + reliable `FIRE_SHOT`, `BARRIER_SYNC`, `HIT_EVENT`, `TAGGED_EVENT` messages in Arena Local Coordinates), including a Vercel `/api/room.ts` peer registry and `BroadcastChannel` local fallback.
   - Shared Calibration & Elimination Loop: Guests align to the host's physical room origin marker, receive the host's placed Hard-Light Cover Walls, respawn `4 seconds` after being tagged, and compete to `10` tags.
 - **Done Criteria:** Two phones on the same Wi-Fi or cellular connection join via QR code, see the exact same virtual cover walls in the room, exchange ricochet/direct laser fire, and update the live match scoreboard.
@@ -64,7 +64,7 @@
 ## Phase 6: Local Progression, Holo-Crests & Custom Armory (Zero Backend Cost)
 **Goal:** Provide rewarding progression saved in `localStorage` with zero database infrastructure.
 - **Deliverables:**
-  - Post-match summary screen (`Tags`, `Bank-Shot Tags`, `Accuracy %`, `Drone Wave`, `XP & Prism Credits earned`) + Win-based Rank Ladder (`Initiate` → `Vanguard` → `Prism Ace`).
+  - Post-match summary screen (`Tags`, `Bank-Shot Tags`, `Accuracy %`, `Drone Wave`, `XP & Prism Credits earned`) + Win-based Rank Ladder (`Initiate` → `Striker` → `Prism Ace`).
   - `HoloBanner.ts` & Local Armory (`localStorage`): Unlockable **Prism Colorways** (*Cyber Cyan*, *Solar Gold*, *Hyper Magenta*, *Volt Lime*), **Holo-Crest Banners** (*Static Bolt*, *Neon Grid*, *Prism Horizon*), and **Elimination Dissolve Effects** (*Pixel Shatter*, *Chromatic Glitch*, *Vaporize*) displayed on the victim's screen when tagged.
 - **Done Criteria:** Unlocked skins, Holo-Crests, and match stats persist across refreshes and broadcast to opponents on elimination.
 
